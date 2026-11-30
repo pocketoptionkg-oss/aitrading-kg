@@ -665,6 +665,12 @@ def dir_txt(sg, L):
 LINE = "━━━━━━━━━━━━━━"
 
 
+def hashtag(sg):
+    """#EURUSD / #BTC — Telegram'до басса ошол жуптун сигналдары жана жыйынтыктары чыгат (автор 30.11)."""
+    t = "".join(ch for ch in (sg.get("code") or sg.get("base") or "").replace("FX_", "") if ch.isascii() and (ch.isalnum() or ch == "_"))
+    return ("#" + t.upper()) if t else ""
+
+
 def msg_signal(sg, lang):
     L, fx, e = T[lang], sg["mkt"] == "binodex", html.escape
     up = sg["dir"] > 0
@@ -689,6 +695,8 @@ def msg_signal(sg, lang):
                   "🧠 %s: %s" % (e(L["model_w"]), e(acc)),
                   "📡 " + e(L["quote_bx"].format(p=sg["provider"]))]
     lines += [LINE, '👉 <a href="%s">%s</a>' % (e(link(sg)), e(L["open"]))]
+    if hashtag(sg):
+        lines.append(hashtag(sg))
     return "\n".join(lines)
 
 
@@ -721,6 +729,8 @@ def msg_result(sg, hist, lang):
     s = stats_line(hist, lang)
     if s:
         lines.append("📊 " + e(s))
+    if hashtag(sg):
+        lines.append(hashtag(sg))
     return "\n".join(lines)
 
 

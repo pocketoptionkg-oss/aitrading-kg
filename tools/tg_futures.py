@@ -29,10 +29,18 @@ HZ = {
               "min_conf": float(os.environ.get("TG_FUT_MIN_CONF") or 0.65)},
     "mid": {"iv": "4h", "h": 3, "hold": 4 * 86400, "every": 2 * 3600, "max_day": 2, "sl_lb": 12},
 }
+if os.environ.get("TG_FUT_MID", "0") != "1":   # 30.11 автор: «азыраак сигнал». Орто мөөнөт бэктестте ≈0 (+0.03R, 500 күн) — өчүк; күйгүзүү: TG_FUT_MID=1
+    HZ.pop("mid")
 NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB", "DOGE": "Dogecoin", "ADA": "Cardano",
          "LINK": "Chainlink", "AVAX": "Avalanche", "SUI": "Sui", "BCH": "Bitcoin Cash", "TRX": "TRON", "NEAR": "NEAR", "APT": "Aptos",
          "ATOM": "Cosmos", "UNI": "Uniswap", "ETC": "Ethereum Classic", "FIL": "Filecoin", "HYPE": "Hyperliquid", "ONDO": "Ondo", "TIA": "Celestia"}
 PAIR = {"NCCOGOLD2USD": "GOLD (XAU/USD)", "NCSINASDAQ1002USD": "NASDAQ 100", "NCSKNVDA2USD": "NVIDIA (NVDA)"}
+TAGS = {"NCCOGOLD2USD": "GOLD", "NCSINASDAQ1002USD": "NASDAQ100", "NCSKNVDA2USD": "NVIDIA"}
+
+
+def hashtag(sym):
+    """#BTC — Telegram'до басса ошол монетанын бардык сигналдары жана жыйынтыктары чыгат (автор 30.11)."""
+    return "#" + TAGS.get(sym, sym)
 
 
 _CT = {"t": 0, "map": {}}
@@ -225,7 +233,7 @@ def msg_signal(tr, lang):
              "⚖️ %s: 1 : 1.5 / 1 : 3 · %s %.2f%%" % (e(L["rr"]), e(L["sl"]).lower(), risk / tr["entry"] * 100),
              "⏱ %s" % e(L["tf_" + tr["hz"]]),
              "🧠 " + e(L["model"].format(a=S.pct(tr["acc"]), b=S.pct(tr["bl"]))),
-             S.LINE, "⚙️ %s" % e(L["risk"])]
+             S.LINE, "⚙️ %s" % e(L["risk"]), hashtag(tr["sym"])]
     return "\n".join(lines)
 
 
@@ -250,6 +258,7 @@ def msg_update(tr, kind, price, hist, lang):
         s = stats(hist, lang)
         if s:
             lines.append("📊 " + e(s))
+    lines.append(hashtag(tr["sym"]))
     return "\n".join(lines)
 
 
