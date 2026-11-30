@@ -58,8 +58,11 @@ POP = ["BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "TON", "ADA", "AVAX", "LINK", 
 
 ANTISPAM_ANY = 3 * 60000      # 3 мүнөттө 1 билдирмеден көп эмес
 ANTISPAM_SAME = 8 * 60000     # ошол эле сунуш (жуп+багыт) — 8 мүнөттө 1 жолу (5 мүн сигнал жабылгандан кийин)
+# BinoDex: аз, бирок тандалган (автор 30.11: «сигналдар тынымсыз келет, көп адам чыгып кетти»). Догон бул санга кирбейт.
+MAX_PER_HOUR = int(os.environ.get("TG_MAX_PER_HOUR") or 2)          # саатына эң көп
+MIN_GAP = int(os.environ.get("TG_MIN_GAP_MIN") or 20) * 60000       # эки сигналдын ортосу, мүнөт
 LOSS_STREAK = int(os.environ.get("TG_LOSS_STREAK", "3"))   # ушунча минус катары менен болсо — тыныгуу
-COOL_MS = int(os.environ.get("TG_COOL_MIN", "3")) * 60000
+COOL_MS = int(os.environ.get("TG_COOL_MIN", "30")) * 60000   # 30.11: 3 → 30 мүн (сигнал аз болсун)
 SESSIONS = os.environ.get("TG_SESSIONS", "09:00-12:00,20:00-23:00")   # BinoDex соода сессиялары (Бишкек); close — рынок жабылганда; бош — күнү-түнү
 
 T = {
@@ -80,7 +83,7 @@ T = {
         "dg_res": "перекрытие",
         "ta_w": "Тех. анализ", "ta_names": {"trend": "тренд", "rsi": "RSI", "macd": "MACD", "levels": "деңгээлдер"},
         "ss_open": "СООДА СЕССИЯСЫ №{n} БАШТАЛДЫ", "ss_close": "СООДА СЕССИЯСЫНЫН ЖЫЙЫНТЫГЫ №{n}",
-        "ss_l1": "BinoDex сигналдары: {exp} мүн, тех. анализ ырастаганда гана", "ss_l2": "Минустан кийин — 2–3 мүн перекрытие; 3 минус катары болсо — 3 мүн тыныгуу",
+        "ss_l1": "BinoDex сигналдары: {exp} мүн, тех. анализ ырастаганда гана", "ss_l2": "Минустан кийин — 2–3 мүн перекрытие; %d минус катары болсо — %d мүн тыныгуу; саатына %d сигналдан ашпайт" % (LOSS_STREAK, COOL_MS // 60000, MAX_PER_HOUR),
         "ss_l3": "Сигнал боюнча гана кириңиз, сумма — депозиттин 1–2%",
         "ss_none": "Бул сессияда сигнал болгон жок: рынок модельдин эрежесине туура келген жок.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Нөл: {t}", "ss_acc": "Сессиянын тактыгы: {pc}% ({n} сигнал)",
@@ -114,7 +117,7 @@ T = {
         "dg_res": "перекрытие",
         "ta_w": "Тех. анализ", "ta_names": {"trend": "тренд", "rsi": "RSI", "macd": "MACD", "levels": "уровни"},
         "ss_open": "ТОРГОВАЯ СЕССИЯ №{n} НАЧАЛАСЬ", "ss_close": "ИТОГ ТОРГОВОЙ СЕССИИ №{n}",
-        "ss_l1": "Сигналы BinoDex: {exp} мин, только с подтверждением тех. анализа", "ss_l2": "После минуса — перекрытие на 2–3 мин; после 3 минусов подряд — пауза 3 мин",
+        "ss_l1": "Сигналы BinoDex: {exp} мин, только с подтверждением тех. анализа", "ss_l2": "После минуса — перекрытие на 2–3 мин; после %d минусов подряд — пауза %d мин; не больше %d сигналов в час" % (LOSS_STREAK, COOL_MS // 60000, MAX_PER_HOUR),
         "ss_l3": "Входите только по сигналу, сумма — 1–2% депозита",
         "ss_none": "В этой сессии сигналов не было: рынок не дал условий по правилам модели.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Ноль: {t}", "ss_acc": "Точность сессии: {pc}% ({n} сигналов)",
@@ -1033,7 +1036,7 @@ class Bot:
                     if sg["mkt"] == "binodex" and sg["res"] in (0, 1):
                         self.st["streak"] = (self.st.get("streak", 0) + 1) if sg["res"] == 0 else 0
                     if sg["mkt"] == "binodex" and sg["res"] == 0 and self.st.get("streak", 0) >= LOSS_STREAK:
-                        self.st["cool_until"] = now_ms() + COOL_MS           # катары менен минус — 3 мүн тыныгуу, анан эң мыкты 5 мүн
+                        self.st["cool_until"] = now_ms() + COOL_MS           # катары менен минус — тыныгуу (TG_COOL_MIN), анан эң мыкты 5 мүн
                         self.st["streak"] = 0
                         for sid in list(self.st.get("scan_t", {})):
                             if sid.startswith("binodex:"):
@@ -1198,10 +1201,28 @@ class Bot:
         else:
             print("  ⭐ сигнал жок: эрежеге туура келген актив жок (сайт да «сигнал жок» дейт).")
 
+    def fx_hold(self, now):
+        """BinoDex'ке азыр жаңы (догон эмес) сигнал жөнөтүүгө болбойт болсо — себеби, болбосо None."""
+        sent = [x for x in self.st["history"] + self.st["pending"] if x.get("mkt") == "binodex" and not x.get("dogon") and not x.get("shadow")]
+        last = max([x.get("t0", 0) for x in sent] or [0])
+        if now - last < MIN_GAP:
+            return "акыркы сигналдан %d мүн өттү (%d мүн күтөбүз)" % ((now - last) // 60000, MIN_GAP // 60000)
+        if sum(1 for x in sent if now - x.get("t0", 0) < 3600000) >= MAX_PER_HOUR:
+            return "саатына %d сигнал чеги" % MAX_PER_HOUR
+        if any(x.get("mkt") == "binodex" and not x.get("shadow") for x in self.st["pending"]):
+            return "мурунку сигналдын (же догондун) жыйынтыгын күтөбүз"
+        return None
+
     def notify(self, tops):
         if not tops:
             return
         L, now = self.st["last"], now_ms()
+        hold = self.fx_hold(now)
+        if hold:
+            tops = [c for c in tops if c["mkt"] != "binodex"]
+            print("  BinoDex: %s." % hold)
+            if not tops:
+                return
         if now < self.st.get("cool_until", 0):
             tops = [c for c in tops if c["mkt"] != "binodex"]
             if not tops:

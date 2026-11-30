@@ -23,7 +23,10 @@ API = "https://open-api.bingx.com/openApi/swap"
 UNIVERSE = ["BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "LINK", "AVAX", "SUI", "BCH", "TRX", "NEAR", "APT", "ATOM", "UNI",
             "ETC", "FIL", "HYPE", "ONDO", "TIA", "NCCOGOLD2USD", "NCSINASDAQ1002USD", "NCSKNVDA2USD"]   # акыркы үчөө: алтын, Nasdaq 100, NVIDIA
 HZ = {
-    "short": {"iv": "15m", "h": 4, "hold": 8 * 3600, "every": 15 * 60, "max_day": 4, "sl_lb": 12},
+    # min_conf: модель ушунчадан ишенимдүү болбосо — сигнал жок. 30.11 бэктест (BingX 15m, 83 күн, 24 монета):
+    # мурунку тандоо −0.07R/соода (38% плюс), ≥65% — +0.22R (54% плюс), эки жарымында тең плюс. Комиссия эсепке кирген эмес.
+    "short": {"iv": "15m", "h": 4, "hold": 8 * 3600, "every": 15 * 60, "max_day": 4, "sl_lb": 12,
+              "min_conf": float(os.environ.get("TG_FUT_MIN_CONF") or 0.65)},
     "mid": {"iv": "4h", "h": 3, "hold": 4 * 86400, "every": 2 * 3600, "max_day": 2, "sl_lb": 12},
 }
 NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB", "DOGE": "Dogecoin", "ADA": "Cardano",
@@ -191,8 +194,12 @@ def scan(hz, skip=()):
         except Exception as e:  # noqa: BLE001 — бул монета азыр жеткиликсиз
             rows.append({"sym": sym, "hz": hz, "dir": 0, "why": str(e)[:60]})
         time.sleep(0.15)
+    mc = HZ[hz].get("min_conf", 0)
+    for r in rows:
+        if r.get("dir") and max(r["p"], 1 - r["p"]) < mc:
+            r["dir"], r["why"] = 0, "ишеним %d%% < %d%%" % (round(max(r["p"], 1 - r["p"]) * 100), round(mc * 100))
     good = [r for r in rows if r.get("dir")]
-    good.sort(key=lambda r: (r.get("kind") == "trend", -abs(r["p"] - 0.5), -r["edge"]))   # адегенде модель сигналдары
+    good.sort(key=lambda r: (-abs(r["p"] - 0.5), -r["edge"]))   # эң ишенимдүүсү биринчи
     return good, rows
 
 

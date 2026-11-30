@@ -364,6 +364,16 @@ LESSON_VIDEO = {"l_basics": "basics", "l_bingx": "bingx-register", "l_binodex": 
 
 
 FREE_SIGNALS = int(os.environ.get("TG_FREE_SIGNALS") or 2)       # катталбагандарга акысыз сигнал
+# VIP группа/канал: бардык посттор үнсүз келет (телефон дирилдебейт, автордун өтүнүчү 30.11). Өчүрүү: TG_GROUP_SILENT=0
+GROUP_SILENT = os.environ.get("TG_GROUP_SILENT", "1") != "0"
+QUIET_METHODS = {"sendMessage", "sendPhoto", "sendVideo", "sendAnimation", "sendDocument", "sendMediaGroup", "copyMessage", "forwardMessage"}
+
+
+def quiet_chat(chat):
+    s = str(chat or "")
+    return GROUP_SILENT and (s.startswith("-") or s.startswith("@"))
+
+
 SITE_ACCESS_DAYS = 7                                                # сайттагы доступ шилтемеси канча күн жарактуу
 TX_GATE = {
     "kg": {
@@ -739,6 +749,8 @@ class App:
 
     # ---------- Telegram жардамчылары ----------
     def api(self, method, payload, chat=None, timeout=20):
+        if method in QUIET_METHODS and isinstance(payload, dict) and quiet_chat(payload.get("chat_id")):
+            payload.setdefault("disable_notification", True)
         try:
             return (self.tg.call(method, payload, timeout=timeout) or {}).get("result")
         except S.Fetch as e:
@@ -751,11 +763,13 @@ class App:
                 print("! %s: %s" % (method, m))
             return None
 
-    def photo(self, chat, img, caption, kb=None, thread=None):
+    def photo(self, chat, img, caption, kb=None, thread=None, silent=False):
         """img: PNG байттары (биринчи жолу жүктөлөт) же Telegram file_id (кайра колдонуу). Кайтарат: file_id же None."""
         try:
             if isinstance(img, (bytes, bytearray)):
                 fields = {"chat_id": chat, "caption": caption, "parse_mode": "HTML"}
+                if silent or quiet_chat(chat):
+                    fields["disable_notification"] = "true"
                 if thread:
                     fields["message_thread_id"] = thread
                 if kb is not None:
@@ -768,6 +782,8 @@ class App:
                 res = j.get("result") if j.get("ok") else None
             else:
                 pl = {"chat_id": chat, "photo": img, "caption": caption, "parse_mode": "HTML"}
+                if silent:
+                    pl["disable_notification"] = True
                 if thread:
                     pl["message_thread_id"] = thread
                 if kb is not None:
@@ -798,11 +814,13 @@ class App:
                 return True
         return self.send(chat, caption, kb)
 
-    def send(self, chat, text, kb=None, preview=False, thread=None):
+    def send(self, chat, text, kb=None, preview=False, thread=None, silent=False):
         """preview: False/True же шилтеме (str) — анда ошол беттин сүрөтү чоң болуп тексттин үстүндө чыгат."""
         lp = ({"url": preview, "prefer_large_media": True, "show_above_text": True} if isinstance(preview, str) and preview.startswith("http")
               else {"is_disabled": not preview})
         p = {"chat_id": chat, "text": text, "parse_mode": "HTML", "link_preview_options": lp}
+        if silent:
+            p["disable_notification"] = True
         if thread:
             p["message_thread_id"] = thread
         if kb is not None:
@@ -1674,14 +1692,16 @@ class App:
                         print("! card %s: %s" % (kind, e))
             return pics[lang]
 
+        quiet = kind != "signal"                         # ✓/✗ жыйынтыктар — ЛСте да үнсүз
+
         def deliver(chat, lang, text, th=None):
             img = pic(lang)
             if img is not None and len(text) <= 1024:
-                fid = self.photo(chat, img, text, thread=th)
+                fid = self.photo(chat, img, text, thread=th, silent=quiet)
                 if fid:
                     pics[lang] = fid
                     return True
-            return self.send(chat, text, thread=th)
+            return self.send(chat, text, thread=th, silent=quiet)
 
         for u in users:
             lang = u.get("lang") or "kg"
