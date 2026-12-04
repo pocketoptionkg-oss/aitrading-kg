@@ -29,6 +29,16 @@ HZ = {
               "min_conf": float(os.environ.get("TG_FUT_MIN_CONF") or 0.65)},
     "mid": {"iv": "4h", "h": 3, "hold": 4 * 86400, "every": 2 * 3600, "max_day": 2, "sl_lb": 12},
 }
+# 04.12 автор: «фьючерс сигналдары алсыз, минус көп». Тирүү натыйжа 25.11–04.12: 18 плюс / 31 минус (37%); ≥65% чыпкадан кийин 7/16.
+# Мындан ары кыска мөөнөт — «pullback» эрежеси (analyze_pullback): тренд боюнча оңдоодон кирүү, BTC ошол эле багытта жана
+# ИИ-модель макул. Текшерүү (Binance 15m, 400 күн, 20 монета, комиссия 0.1% ичинде, акыркы 34% тандоого катышкан эмес):
+# плюс 54–55%, орточо ≈ 0R комиссиядан кийин (модель каршы болгондо 44–47% жана −0.13…−0.23R, кокус кирүү −0.2R).
+# Плюс = TP1 (1R) алынды же мөөнөт бүткөндө пайдада. «model» — мурунку эреже (TG_FUT_RULE=model).
+FUT_RULE = os.environ.get("TG_FUT_RULE", "pullback")
+GAP_MS = int(float(os.environ.get("TG_FUT_GAP_H") or 2) * 3600 * 1000)      # эки фьючерс сигналынын ортосу (түн ортосундагы топтолуу болбосун)
+SAME_SYM_MS = 8 * 3600 * 1000                                               # ошол эле монета — жабылгандан 8 саат өтпөй кайра жок
+if FUT_RULE == "pullback":
+    HZ["short"].update(tp1=1.0, tp2=2.0, limit=2000, min_conf=0.55)   # 2000 шам: EMA800 туруктуу болсун
 if os.environ.get("TG_FUT_MID", "0") != "1":   # 30.11 автор: «азыраак сигнал». Орто мөөнөт бэктестте ≈0 (+0.03R, 500 күн) — өчүк; күйгүзүү: TG_FUT_MID=1
     HZ.pop("mid")
 NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB", "DOGE": "Dogecoin", "ADA": "Cardano",
@@ -95,6 +105,20 @@ TX = {
 
 # ---------------------------------------------------------------- маалымат
 def klines(sym, iv, limit=500):
+    if limit > 1000:                               # BingX бир суроого 1000 шамдан ашык бербейт — мурункусун endTime менен
+        cs = klines(sym, iv, 1000)
+        while len(cs) < limit:
+            j = S.get_json("%s/v3/quote/klines?symbol=%s-USDT&interval=%s&limit=1000&endTime=%d" % (API, sym, iv, cs[0]["time"] * 1000 - 1), 12)
+            rows = j.get("data")
+            if not isinstance(rows, list) or not rows:
+                break
+            old = sorted(({"time": int(r["time"]) // 1000, "open": float(r["open"]), "high": float(r["high"]), "low": float(r["low"]),
+                           "close": float(r["close"]), "volume": float(r["volume"])} for r in rows), key=lambda c: c["time"])
+            old = [c for c in old if c["time"] < cs[0]["time"]]
+            if not old:
+                break
+            cs = old + cs
+        return cs[-limit:]
     rows = None
     for attempt in range(3):                       # BingX кээде бош жооп берет — кайра суроо
         j = S.get_json("%s/v3/quote/klines?symbol=%s-USDT&interval=%s&limit=%d" % (API, sym, iv, limit), 12)
@@ -132,8 +156,120 @@ def rnd(x):
     return float("%.6g" % x)
 
 
+def rma(vals, n):
+    out, a = [], None
+    for i, v in enumerate(vals):
+        if i < n:
+            a = (a or 0) + v / n
+            out.append(a if i == n - 1 else None)
+            continue
+        a = (a * (n - 1) + v) / n
+        out.append(a)
+    return out
+
+
+def adx(cs, n=14):
+    """Wilder ADX (тренддин күчү)."""
+    up = [0.0] + [c["high"] - p["high"] for p, c in zip(cs, cs[1:])]
+    dn = [0.0] + [p["low"] - c["low"] for p, c in zip(cs, cs[1:])]
+    tr = [cs[0]["high"] - cs[0]["low"]] + [max(c["high"] - c["low"], abs(c["high"] - p["close"]), abs(c["low"] - p["close"])) for p, c in zip(cs, cs[1:])]
+    pdm = [u if u > d and u > 0 else 0.0 for u, d in zip(up, dn)]
+    ndm = [d if d > u and d > 0 else 0.0 for u, d in zip(up, dn)]
+    a, sp, sn = rma(tr, n), rma(pdm, n), rma(ndm, n)
+    dx = []
+    for x, y, z in zip(a, sp, sn):
+        if not x:
+            dx.append(0.0)
+            continue
+        pdi, ndi = 100 * y / x, 100 * z / x
+        dx.append(100 * abs(pdi - ndi) / (pdi + ndi) if pdi + ndi else 0.0)
+    return rma(dx[n:], n)[-1]
+
+
+_BTC = {"t": 0, "v": 0}
+
+
+def btc_regime():
+    """BTC 15m: EMA200 (≈1 саат EMA50) EMA800'дөн (≈1 саат EMA200) жогору → +1, төмөн → −1. Альттар BTC'ге ээрчийт."""
+    if time.time() - _BTC["t"] < 600:
+        return _BTC["v"]
+    cs = done(klines("BTC", "15m", 2000))
+    c = [x["close"] for x in cs]
+    v = 1 if ema(c, 200)[-1] > ema(c, 800)[-1] else -1
+    _BTC.update(t=time.time(), v=v)
+    return v
+
+
+def done(cs, sec=900):
+    """Бүткөн шамдар гана (акыркы түзүлүп жаткан шам эсепке кирбейт)."""
+    now = time.time()
+    return [c for c in cs if c["time"] + sec <= now + 1]
+
+
+def analyze_pullback(sym, hz):
+    """Тренд боюнча оңдоодон кирүү (15m). Бардыгы бир багытта болсо гана сигнал:
+    1) Улуу тренд: EMA200 > EMA800 (≈1 саат EMA50/200), EMA50 > EMA200, баа EMA200'дөн жогору (шорт — тескериси);
+    2) Оңдоо: акыркы 4 шамда баа EMA50 зонасына тийди (±0.3 ATR), азыр EMA20'дан жогору, шам багытта жабылды;
+    3) RSI14: мурунку шамда 50дөн төмөн болуп, азыр өйдө бурулду (< 62); MACD гистограммасы өсүүдө; ADX > 18;
+    4) BTC ошол эле багытта; 5) ИИ-модель (tg_signals.model, 4 шам) макул: ≥55% жана тест > жөнөкөй+1 п.п."""
+    cfg = HZ[hz]
+    cs = done(klines(sym, cfg["iv"], cfg.get("limit", 2000)))
+    if len(cs) < 900:
+        return None
+    C = [c["close"] for c in cs]
+    e20, e50, e200, e800 = ema(C, 20), ema(C, 50), ema(C, 200), ema(C, 800)
+    a = atr(cs, 14)
+    r = S.rsi(C, 14)
+    m = [x - y for x, y in zip(ema(C, 12), ema(C, 26))]
+    sg = ema(m, 9)
+    mh, mh1 = m[-1] - sg[-1], m[-2] - sg[-2]
+    last, o = cs[-1]["close"], cs[-1]["open"]
+    row = {"sym": sym, "hz": hz, "p": 0.5, "acc": 0, "bl": 0, "edge": 0, "dir": 0, "price": last, "atr": a, "rsi": r[-1], "why": "", "rule": "pullback"}
+    if not a or r[-1] is None or r[-2] is None:
+        row["why"] = "маалымат аз"
+        return row
+    up = e800[-1] < e200[-1] and e200[-1] < e50[-1] and last > e200[-1]
+    dn = e800[-1] > e200[-1] and e200[-1] > e50[-1] and last < e200[-1]
+    d = 0
+    if up and min(c["low"] - e50[-1 - k] for k, c in enumerate(reversed(cs[-4:]))) <= 0.3 * a and last > e20[-1] and last > o \
+            and r[-2] < 50 and r[-2] < r[-1] < 62 and mh > mh1:
+        d = 1
+    elif dn and min(e50[-1 - k] - c["high"] for k, c in enumerate(reversed(cs[-4:]))) <= 0.3 * a and last < e20[-1] and last < o \
+            and r[-2] > 50 and 38 < r[-1] < r[-2] and mh < mh1:
+        d = -1
+    if not d:
+        row["why"] = "тренд/оңдоо шарты жок"
+        return row
+    if adx(cs) <= 18:
+        row["why"] = "ADX ≤ 18 (тренд алсыз)"
+        return row
+    if btc_regime() != d:
+        row["why"] = "BTC каршы багытта"
+        return row
+    ml = S.model(cs[-500:], cfg["h"])
+    if not ml:
+        row["why"] = "модель: маалымат аз"
+        return row
+    pd = ml["p"] if d > 0 else 1 - ml["p"]
+    edge = ml["acc"] - ml["base"]
+    row.update(p=ml["p"], acc=ml["acc"], bl=ml["base"], edge=edge)
+    if pd < cfg.get("min_conf", 0.55) or edge <= 0.01:
+        row["why"] = "ИИ-модель макул эмес (%d%%)" % round(pd * 100)
+        return row
+    lb = cs[-cfg["sl_lb"]:]
+    sl = (min(c["low"] for c in lb) - 0.2 * a) if d > 0 else (max(c["high"] for c in lb) + 0.2 * a)
+    dist = min(max(abs(last - sl), 1.0 * a), 2.5 * a)
+    t1, t2 = cfg.get("tp1", 1.5), cfg.get("tp2", 3.0)
+    row.update({"dir": d, "kind": "pullback", "entry": rnd(last), "zone": [rnd(last - 0.25 * a), rnd(last + 0.25 * a)], "sl": rnd(last - d * dist),
+                "tp1": rnd(last + d * t1 * dist), "tp2": rnd(last + d * t2 * dist), "rr": [t1, t2],
+                "_cs": [{k: c[k] for k in ("time", "open", "high", "low", "close")} for c in cs[-64:]]})
+    return row
+
+
 # ---------------------------------------------------------------- анализ
 def analyze(sym, hz):
+    if FUT_RULE == "pullback" and hz == "short":
+        return analyze_pullback(sym, hz)
     cfg = HZ[hz]
     cs = klines(sym, cfg["iv"], 500)
     if len(cs) < 200:
@@ -225,12 +361,15 @@ def msg_signal(tr, lang):
              ("💎 <b>%s</b> · %s" % (e(label(tr["sym"])), e(NAMES[tr["sym"]]))) if tr["sym"] in NAMES else "💎 <b>%s</b> · BingX" % e(label(tr["sym"])),
              "%s <b>%s</b> · %s <b>%s</b>" % ("📈" if up else "📉", e(L["long"] if up else L["short"]), e(L["prob"]), dp),
              "🔎 %s: <b>%s</b>" % ("В BingX (фьючерсы)" if lang == "ru" else "BingX'тен издөө (фьючерс)", e((contracts() or {}).get(tr["sym"], tr["sym"] + "-USDT"))),
-             ] + (["📐 " + ("Трендовый вход: EMA20/50, MACD и RSI подтверждают направление" if lang == "ru" else "Тренд боюнча кирүү: EMA20/50, MACD жана RSI багытты ырастайт")] if tr.get("kind") == "trend" else []) + [
+             ] + (["📐 " + ("Трендовый вход: EMA20/50, MACD и RSI подтверждают направление" if lang == "ru" else "Тренд боюнча кирүү: EMA20/50, MACD жана RSI багытты ырастайт")] if tr.get("kind") == "trend" else []) + (
+                 ["📐 " + ("Тех. анализ: тренд 1ч %s · откат к EMA50 · разворот RSI и MACD · ADX > 18 · BTC в ту же сторону · ИИ-модель согласна" % ("вверх" if up else "вниз")
+                           if lang == "ru" else "Тех. анализ: 1 саат тренди %s · EMA50'гө оңдоо · RSI жана MACD бурулду · ADX > 18 · BTC ошол эле багытта · ИИ-модель макул" % ("өйдө" if up else "ылдый"))]
+                 if tr.get("kind") == "pullback" else []) + [
              "🎯 %s: <b>%s – %s</b>" % (e(L["zone"]), money(tr["zone"][0]), money(tr["zone"][1])),
              "🛑 %s: <b>%s</b>" % (e(L["sl"]), money(tr["sl"])),
              "✅ %s: <b>%s</b>" % (e(L["tp1"]), money(tr["tp1"])),
              "🏆 %s: <b>%s</b>" % (e(L["tp2"]), money(tr["tp2"])),
-             "⚖️ %s: 1 : 1.5 / 1 : 3 · %s %.2f%%" % (e(L["rr"]), e(L["sl"]).lower(), risk / tr["entry"] * 100),
+             "⚖️ %s: 1 : %g / 1 : %g · %s %.2f%%" % (e(L["rr"]), (tr.get("rr") or [1.5, 3])[0], (tr.get("rr") or [1.5, 3])[1], e(L["sl"]).lower(), risk / tr["entry"] * 100),
              "⏱ %s" % e(L["tf_" + tr["hz"]]),
              "🧠 " + e(L["model"].format(a=S.pct(tr["acc"]), b=S.pct(tr["bl"]))),
              S.LINE, "⚙️ %s" % e(L["risk"]), hashtag(tr["sym"])]
@@ -284,9 +423,17 @@ class Desk:
         for hz, cfg in HZ.items():
             if now - self.st["last_scan"].get(hz, 0) < cfg["every"] or cnt.get(hz, 0) >= cfg["max_day"]:
                 continue
+            sent = [t.get("t0", 0) for t in self.st["open"]] + [h.get("t0", 0) for h in self.st["hist"]]
+            if FUT_RULE == "pullback" and sent and now * 1000 - max(sent) < GAP_MS:
+                continue                                  # 2 саатта бир сигналдан ашпайт (түн ортосундагы 4 сигнал топтолбосун)
             self.st["last_scan"][hz] = now
             busy = {t["sym"] for t in self.st["open"] if t["hz"] == hz}
+            if FUT_RULE == "pullback":
+                busy |= {h["sym"] for h in self.st["hist"] if now * 1000 - h.get("tClose", 0) < SAME_SYM_MS}
             good, _ = scan(hz, busy)
+            if FUT_RULE == "pullback":                    # бир багытта бир эле ачык соода: альттар чогуу кыймылдайт, чогуу минуска кетпесин
+                dirs = {t["dir"] for t in self.st["open"]}
+                good = [g for g in good if g["dir"] not in dirs]
             if good:
                 tr = good[0]
                 tr["id"], tr["t0"], tr["tEnd"], tr["state"] = int(now * 1000), int(now * 1000), int((now + cfg["hold"]) * 1000), "open"

@@ -58,12 +58,24 @@ POP = ["BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "TON", "ADA", "AVAX", "LINK", 
 
 ANTISPAM_ANY = 3 * 60000      # 3 мүнөттө 1 билдирмеден көп эмес
 ANTISPAM_SAME = 8 * 60000     # ошол эле сунуш (жуп+багыт) — 8 мүнөттө 1 жолу (5 мүн сигнал жабылгандан кийин)
-# BinoDex: аз, бирок тандалган (автор 30.11: «сигналдар тынымсыз келет, көп адам чыгып кетти»). Догон бул санга кирбейт.
-MAX_PER_HOUR = int(os.environ.get("TG_MAX_PER_HOUR") or 2)          # саатына эң көп
-MIN_GAP = int(os.environ.get("TG_MIN_GAP_MIN") or 20) * 60000       # эки сигналдын ортосу, мүнөт
-LOSS_STREAK = int(os.environ.get("TG_LOSS_STREAK", "3"))   # ушунча минус катары менен болсо — тыныгуу
-COOL_MS = int(os.environ.get("TG_COOL_MIN", "30")) * 60000   # 30.11: 3 → 30 мүн (сигнал аз болсун)
-SESSIONS = os.environ.get("TG_SESSIONS", "09:00-12:00,20:00-23:00")   # BinoDex соода сессиялары (Бишкек); close — рынок жабылганда; бош — күнү-түнү
+# BinoDex 04.12 (автор: «сессия 2 саат, сигналдар сапаттуу жана максимум көп»). Сигналдар VIP'те үнсүз, ошондуктан
+# саатына чек жок: бир убакта бир сигнал, жыйынтыгынан кийин кийинкиси. Догон бул санга кирбейт.
+MAX_PER_HOUR = int(os.environ.get("TG_MAX_PER_HOUR") or 20)         # саатына эң көп (30.11: 2 болчу)
+MIN_GAP = int(os.environ.get("TG_MIN_GAP_MIN") or 4) * 60000        # эки сигналдын ортосу, мүнөт (30.11: 20 болчу)
+LOSS_STREAK = int(os.environ.get("TG_LOSS_STREAK", "4"))   # ушунча минус катары менен болсо — тыныгуу
+COOL_MS = int(os.environ.get("TG_COOL_MIN", "10")) * 60000   # 2 сааттык сессияда 30 мүн тыныгуу өтө узун
+SESSIONS = os.environ.get("TG_SESSIONS", "09:00-11:00,21:00-23:00")   # BinoDex соода сессиялары (Бишкек), 2 саатан; бош — күнү-түнү
+
+# BinoDex эрежеси 04.12: «revert» — Боллинджер (20, RV_BB σ) сыртында жабылган 1 мүн шам + RSI(7) чекте → артка кайтуу.
+# Текшерүү (Yahoo 1 мүн, 17 жуп, 06.11–04.12, сессия сааттары, акыркы 35% тандоого катышкан эмес; Python, бот эсептегендей —
+# кирүү баасы vs экспирациядагы баа): эски ML-модель боттун өзүндө 50.3% (1601 текшерүү), кокус кирүү 50%.
+# revert, 3 мүн: RSI7<25 — 57–60% (кечигүүсүз), 1 мүн кечиксе 54–55%; RSI7<20 — 58–62% / 56%. Кечиккен сайын тактык түшөт,
+# ошондуктан шам жабылгандан RV_FRESH секунддан кийин сигнал жөнөтүлбөйт. «model» — мурунку ML-модель (TG_FX_RULE=model).
+FX_RULE = os.environ.get("TG_FX_RULE", "revert")
+RV_BB = float(os.environ.get("TG_RV_BB") or 2.5)
+RV_RSI = float(os.environ.get("TG_RV_RSI") or 25)         # 25 → сессияга ~30 жагдай (21 жуп); 20 → ~18, бирок күчтүүрөөк
+RV_FRESH = int(os.environ.get("TG_RV_FRESH") or 40)       # секунд
+RV_ACC = {2: 0.58, 1: 0.56}                               # тарыхта текшерилген тактык (≈30 с кечигүү менен), тир: 2 — RSI7<20/>80
 
 T = {
     "kg": {
@@ -83,7 +95,9 @@ T = {
         "dg_res": "перекрытие",
         "ta_w": "Тех. анализ", "ta_names": {"trend": "тренд", "rsi": "RSI", "macd": "MACD", "levels": "деңгээлдер"},
         "ss_open": "СООДА СЕССИЯСЫ №{n} БАШТАЛДЫ", "ss_close": "СООДА СЕССИЯСЫНЫН ЖЫЙЫНТЫГЫ №{n}",
-        "ss_l1": "BinoDex сигналдары: {exp} мүн, тех. анализ ырастаганда гана", "ss_l2": "Минустан кийин — 2–3 мүн перекрытие; %d минус катары болсо — %d мүн тыныгуу; саатына %d сигналдан ашпайт" % (LOSS_STREAK, COOL_MS // 60000, MAX_PER_HOUR),
+        "ss_l1": "BinoDex сигналдары: {exp} мүн · Боллинджер + RSI(7) ырастаганда гана", "ss_l2": "Бир убакта бир сигнал · минустан кийин — перекрытие; %d минус катары болсо — %d мүн тыныгуу" % (LOSS_STREAK, COOL_MS // 60000),
+        "rv_why": "баа Боллинджер тилкесинен {side} чыкты · RSI(7) {r} → артка кайтуу күтүлөт", "rv_dn": "төмөн", "rv_up": "жогору",
+        "rv_acc": "тарыхта текшерилген: ~{a} плюс · кокус 50%",
         "ss_l3": "Сигнал боюнча гана кириңиз, сумма — депозиттин 1–2%",
         "ss_none": "Бул сессияда сигнал болгон жок: рынок модельдин эрежесине туура келген жок.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Нөл: {t}", "ss_acc": "Сессиянын тактыгы: {pc}% ({n} сигнал)",
@@ -117,7 +131,9 @@ T = {
         "dg_res": "перекрытие",
         "ta_w": "Тех. анализ", "ta_names": {"trend": "тренд", "rsi": "RSI", "macd": "MACD", "levels": "уровни"},
         "ss_open": "ТОРГОВАЯ СЕССИЯ №{n} НАЧАЛАСЬ", "ss_close": "ИТОГ ТОРГОВОЙ СЕССИИ №{n}",
-        "ss_l1": "Сигналы BinoDex: {exp} мин, только с подтверждением тех. анализа", "ss_l2": "После минуса — перекрытие на 2–3 мин; после %d минусов подряд — пауза %d мин; не больше %d сигналов в час" % (LOSS_STREAK, COOL_MS // 60000, MAX_PER_HOUR),
+        "ss_l1": "Сигналы BinoDex: {exp} мин · только когда подтверждают Боллинджер и RSI(7)", "ss_l2": "Один сигнал за раз · после минуса — перекрытие; после %d минусов подряд — пауза %d мин" % (LOSS_STREAK, COOL_MS // 60000),
+        "rv_why": "цена вышла {side} полосы Боллинджера · RSI(7) {r} → ждём возврат", "rv_dn": "ниже", "rv_up": "выше",
+        "rv_acc": "проверено на истории: ~{a} плюс · наугад 50%",
         "ss_l3": "Входите только по сигналу, сумма — 1–2% депозита",
         "ss_none": "В этой сессии сигналов не было: рынок не дал условий по правилам модели.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Ноль: {t}", "ss_acc": "Точность сессии: {pc}% ({n} сигналов)",
@@ -258,6 +274,33 @@ def ta_check(cs, d):
     return sc, why
 
 
+def revert_check(cs, now_s=None):
+    """BinoDex «revert» эрежеси (жогоруда FX_RULE). cs — 1 мүнөттүк шамдар; акыркы бүтпөгөн шам эсепке кирбейт.
+    Кайтарат: {"dir", "tier", "acc", "rsi", "z", "str", "age"}; dir 0 — шарт жок же шам эскирген."""
+    now_s = now_s or time.time()
+    done = [c for c in cs if c["time"] + 60 <= now_s + 1]
+    if len(done) < 60:
+        return None
+    C = [c["close"] for c in done[-150:]]
+    w = C[-20:]
+    m = sum(w) / 20
+    sd = math.sqrt(sum((x - m) * (x - m) for x in w) / 20)
+    r = rsi(C, 7)[-1]
+    if not sd or r is None:
+        return None
+    z = (C[-1] - m) / sd
+    age = now_s - (done[-1]["time"] + 60)
+    d = 1 if (z < -RV_BB and r < RV_RSI) else -1 if (z > RV_BB and r > 100 - RV_RSI) else 0
+    out = {"dir": d, "tier": 0, "acc": 0.5, "rsi": r, "z": z, "str": 0.0, "age": age}
+    if d and age > RV_FRESH:
+        out.update(dir=0, why="шам эскирди (%d с)" % age)
+        return out
+    if d:
+        tier = 2 if (r < 20 if d > 0 else r > 80) else 1
+        out.update(tier=tier, acc=RV_ACC[tier], str=abs(z) - RV_BB + abs(r - 50) / 50)
+    return out
+
+
 def features(cs, h=1):
     C = [c["close"] for c in cs]
     V = [c["volume"] for c in cs]
@@ -378,7 +421,7 @@ def judge(ml):
 def rank(rows, mkt):
     """ai-analyst.js → rank(): BingX — сатып алуу гана (▲), BinoDex — ▲ жана ▼."""
     ok = [x for x in rows if (x["dir"] != 0 and x.get("ta", 0) >= TA_MIN if mkt == "binodex" else x["dir"] > 0)]
-    ok.sort(key=lambda x: (-x.get("ta", 0), -abs(x["p"] - 0.5), -x["edge"]))
+    ok.sort(key=lambda x: (-x.get("ta", 0), -abs(x["p"] - 0.5), -x.get("str", 0), -x["edge"]))
     return ok[:3]
 
 
@@ -587,8 +630,29 @@ class Scanner:
                 "entry": d["entry"], "t": d["t"], "provider": d["provider"], "iv": d["iv"], "h": d["h"], "exp": exp,
                 "_cs": [{"time": c["time"], "open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"]} for c in d["candles"][-64:]]}
 
+    def row_rule(self, base, name, d, rv, exp):
+        dr = rv["dir"]
+        return {"rule": "revert", "ta": rv["tier"], "ta_why": ["bb", "rsi7"] if dr else [], "rsi7": round(rv["rsi"], 1), "z": round(rv["z"], 2),
+                "str": rv["str"], "why": rv.get("why", ""), "base": base, "code": base[3:], "mkt": "binodex", "name": name,
+                "p": rv["acc"] if dr >= 0 else 1 - rv["acc"], "acc": rv["acc"], "bl": 0.5, "edge": rv["acc"] - 0.5, "dir": dr,
+                "n": 0, "nTest": 0, "entry": d["entry"], "t": d["t"], "provider": d["provider"], "iv": 1, "h": exp, "exp": exp,
+                "_cs": [{"time": c["time"], "open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"]} for c in d["candles"][-64:]]}
+
     def binodex(self, exp):
         out, skipped = [], []
+        if FX_RULE == "revert":                         # 1 мүн шамдар, Боллинджер + RSI(7) — revert_check()
+            for code, name in fx_list(self.bx):
+                try:
+                    d = live_fx(code, 1, self.cache)
+                    rv = revert_check(d["candles"])
+                    if rv:
+                        out.append(self.row_rule("FX_" + code, name, d, rv, exp))
+                    else:
+                        skipped.append(name + " (аз маалымат)")
+                except Exception as e:  # noqa: BLE001
+                    skipped.append("%s (%s)" % (name, str(e)[:40]))
+                self.idle()
+            return out, skipped
         for code, name in fx_list(self.bx):
             try:
                 d = live_fx(code, exp, self.cache)
@@ -682,12 +746,15 @@ def msg_signal(sg, lang):
     if sg.get("dogon"):
         lines[0:0] = ["<b>%s</b>" % e(L["dg_head"])]
         lines.insert(5, "🔁 %s" % e(L["dg_note"]))
-    if fx and sg.get("ta_why"):
+    rv = fx and sg.get("rule") == "revert" and sg.get("rsi7") is not None
+    if rv:
+        lines.append("📐 %s: %s" % (e(L["ta_w"]), e(L["rv_why"].format(side=L["rv_dn"] if up else L["rv_up"], r="%.0f" % sg["rsi7"]))))
+    elif fx and sg.get("ta_why"):
         lines.append("📐 %s: <b>%d/4</b> ✓ %s" % (e(L["ta_w"]), sg.get("ta", 0), e(", ".join(L["ta_names"].get(w, w) for w in sg["ta_why"]))))
     if fx:
         lines += ["🎯 %s: <b>%s</b>" % (e(L["entry"]), money(sg["entry"], True)),
                   "⏱ %s: <b>%s → %s</b> (Бишкек)" % (e(L["time_w"]), hms(sg["t0"]), hms(sg["tEnd"])),
-                  "🧠 %s: %s" % (e(L["model_w"]), e(acc)),
+                  ("🧪 " + e(L["rv_acc"].format(a=pct(sg["acc"])))) if rv else "🧠 %s: %s" % (e(L["model_w"]), e(acc)),
                   "📡 " + e(L["quote"].format(p=sg["provider"], iv=sg["iv"]))]
     else:
         lines += ["🎯 %s: <b>%s</b> · %s (Бишкек)" % (e(L["price"]), money(sg["entry"], False), hms(sg["t0"], False)),
@@ -700,8 +767,13 @@ def msg_signal(sg, lang):
     return "\n".join(lines)
 
 
+def same_rule(x):
+    """Статистикага учурдагы BinoDex эрежесинин сигналдары гана кирет (04.12 эреже алмашты — эски ML сигналдары аралашпайт)."""
+    return x.get("mkt") != "binodex" or (x.get("rule") or "model") == FX_RULE
+
+
 def stats_line(hist, lang):
-    a = [x for x in hist if x.get("res") in (0, 1)][-50:]
+    a = [x for x in hist if x.get("res") in (0, 1) and same_rule(x)][-50:]
     if not a:
         return None
     w = sum(1 for x in a if x["res"] == 1)
@@ -913,7 +985,7 @@ def next_session(ms):
 
 
 SHADOW_EVERY = 5 * 60000      # сессиядан тышкары: 5 мүнөттө бир «көлөкө» текшерүү (каналга жөнөтүлбөйт)
-WIN_H = 3                      # сунушталган сессиянын узундугу, саат
+WIN_H = 2                      # сунушталган сессиянын узундугу, саат (автор 04.12: сессия 2 саат)
 
 
 def hour_of(ms):
@@ -971,6 +1043,13 @@ def scan_every(mkt, exp):
     if mkt != "binodex":
         return 600000
     return 60000 if exp <= 15 else 300000
+
+
+def scan_due(mkt, exp, last):
+    """Кийинки скан качан. revert эрежесинде BinoDex — ар бир 1 мүн шам жабылгандан 2.5 с кийин (сигнал кечикпесин)."""
+    if mkt == "binodex" and FX_RULE == "revert":
+        return (last // 60000 + 1) * 60000 + 2500
+    return last + scan_every(mkt, exp) - 10000
 
 
 class Bot:
@@ -1075,8 +1154,9 @@ class Bot:
         if now_ms() - self.st.get("shadow_t", 0) < SHADOW_EVERY:
             return
         self.st["shadow_t"] = now_ms()
+        ex = min(self.args.exp)
         try:
-            rows, _ = sc.binodex(5)
+            rows, _ = sc.binodex(ex)
         except Exception as e:  # noqa: BLE001
             print("! shadow: %s" % str(e)[:80])
             return
@@ -1085,13 +1165,28 @@ class Bot:
             return
         sg = dict(top[0])
         sg.pop("_cs", None)
-        sg.update(shadow=1, id=now_ms(), t0=sg["t"], tEnd=sg["t"] + 5 * 60000, res=None, exit=None)
+        sg.update(shadow=1, id=now_ms(), t0=sg["t"], tEnd=sg["t"] + ex * 60000, res=None, exit=None)
         self.st["pending"].append(sg)
 
     def dogon(self, prev):
         """Минустан кийин бир гана жолу: ошол эле актив, ошол эле багыт, жаңы баа (мартингейл 1 кадам, эскертүү менен)."""
         sg = {k: v for k, v in prev.items() if k not in ("res", "exit", "tRes")}
         best = None
+        if FX_RULE == "revert":                            # ошол эле жагдай (баа тилкенин сыртында, RSI чекте) дагы деле бар болсо гана
+            try:
+                d = live_fx(sg["code"], 1, {})
+                rv = revert_check(d["candles"])
+            except Exception as e:  # noqa: BLE001
+                print("! догон %s: %s" % (sg["name"], str(e)[:60]))
+                return
+            if not rv or rv["dir"] != sg["dir"]:
+                print("  догон жок: %s — Боллинджер/RSI шарты жок болду" % sg["name"])
+                return
+            ex = min(self.args.exp)
+            sg.update(exp=ex, p=rv["acc"] if rv["dir"] > 0 else 1 - rv["acc"], acc=rv["acc"], bl=0.5, ta=rv["tier"], rsi7=round(rv["rsi"], 1),
+                      z=round(rv["z"], 2), h=ex, iv=1, entry=d["entry"], t=d["t"], provider=d["provider"])
+            sg["_cs"] = [{"time": c["time"], "open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"]} for c in d["candles"][-64:]]
+            return self.dogon_send(sg)
         for ex in (3, 2):                                  # перекрытие: 3 же 2 мүнөт — кайсынысы күчтүүрөөк ырастаса
             try:
                 d = live_fx(sg["code"], ex, {})
@@ -1111,6 +1206,9 @@ class Bot:
         sg.update(exp=ex, p=ml["p"], acc=ml["acc"], bl=ml["base"], ta=ta, ta_why=why, h=d["h"], iv=d["iv"])
         sg["entry"], sg["t"], sg["provider"] = d["entry"], d["t"], d["provider"]
         sg["_cs"] = [{"time": c["time"], "open": c["open"], "high": c["high"], "low": c["low"], "close": c["close"]} for c in d["candles"][-64:]]
+        return self.dogon_send(sg)
+
+    def dogon_send(self, sg):
         sg["dogon"] = 1
         sg["id"] = now_ms()
         sg["t0"] = sg["t"]
@@ -1123,6 +1221,9 @@ class Bot:
             self.st["last"] = {"key": key_of(sg), "t": now_ms()}
 
     def hours_seed(self):
+        if self.st.get("hours_rule", "model") != FX_RULE:          # эреже алмашты — саат статистикасы жаңыдан
+            self.st.update(hours={}, hours_since=now_ms(), hours_rule=FX_RULE)
+            return
         if self.st.get("hours") is not None:
             return
         self.st["hours"] = {}
@@ -1176,10 +1277,10 @@ class Bot:
         cand = self.st.setdefault("cand", {})
         for mkt, exp in self.streams():                  # BinoDex (кыска экспирация) биринчи, BingX акырында
             sid = "%s:%s" % (mkt, exp)
-            ago = now_ms() - self.st["scan_t"].get(sid, 0)
-            if not self.args.force and ago < scan_every(mkt, exp) - 10000:
+            due = scan_due(mkt, exp, self.st["scan_t"].get(sid, 0))
+            if not self.args.force and now_ms() < due:
                 if self.args.verbose:
-                    print("· %s: кийинки скан %d с кийин" % (sid, (scan_every(mkt, exp) - ago) // 1000))
+                    print("· %s: кийинки скан %d с кийин" % (sid, (due - now_ms()) // 1000))
                 continue
             t0 = time.time()
             rows, skipped = sc.binodex(exp) if mkt == "binodex" else sc.bingx()
@@ -1199,7 +1300,8 @@ class Bot:
         print("\n=== %s · %s · %d актив, %.0f с ===" % (ttl, hms(now_ms()), len(rows), sec))
         for x in sorted(rows, key=lambda r: (-abs(r["p"] - 0.5), -r["edge"])):
             mark = "▲" if x["dir"] > 0 else "▼" if x["dir"] < 0 else "·"
-            why = "" if x["dir"] else ("тест ≤ жөнөкөй+1п.п." if x["edge"] <= 0.01 else "p 45–55%")
+            why = "" if x["dir"] else (x.get("why") or ("BB %+.1fσ, RSI7 %.0f — шарт жок" % (x["z"], x["rsi7"])) if x.get("rule")
+                                       else ("тест ≤ жөнөкөй+1п.п." if x["edge"] <= 0.01 else "p 45–55%"))
             if mkt == "bingx" and x["dir"] < 0:
                 why = "▼ — спотто көрсөтүлбөйт"
             print("  %s %-28s p▲ %5.1f%%  тест %4.1f%% / жөнөкөй %4.1f%%  edge %+5.1f  n=%d/%d  %-14s %s" % (
@@ -1272,7 +1374,7 @@ class Bot:
     def next_wake(self):
         now, waits = now_ms(), []
         for mkt, exp in self.streams():
-            waits.append(self.st["scan_t"].get("%s:%s" % (mkt, exp), 0) + scan_every(mkt, exp) - now)
+            waits.append(scan_due(mkt, exp, self.st["scan_t"].get("%s:%s" % (mkt, exp), 0)) - now)
         waits += [p["tEnd"] + 2000 - now for p in self.st["pending"]]
         if SESSIONS.strip() and not session_at(now):
             waits.append(self.st.get("shadow_t", 0) + SHADOW_EVERY - now + 500)
@@ -1550,7 +1652,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="эч нерсе жөнөтпөйт, билдирүүлөрдү экранга чыгарат")
     ap.add_argument("--loop", action="store_true", help="токтобой иштөө (ПК / сервер)")
     ap.add_argument("--force", action="store_true", help="скан графигине карабай азыр сканерлөө")
-    ap.add_argument("--exp", default=os.environ.get("TG_EXP", "5"), help="BinoDex экспирациясы, мүнөт (демейки 5; догон — 3/2 өзү)")
+    ap.add_argument("--exp", default=os.environ.get("TG_EXP", "3"), help="BinoDex экспирациясы, мүнөт (демейки 3: revert эрежеси ушуга текшерилген)")
     ap.add_argument("--markets", default=os.environ.get("TG_MARKETS", "binodex,bingx"), help="binodex,bingx")
     ap.add_argument("--lang", default=os.environ.get("TG_LANG", "kg"), choices=["kg", "ru"])
     ap.add_argument("--state", default=os.environ.get("TG_STATE", ""), help="абал файлы (демейки tools/tg_state.json)")

@@ -763,12 +763,13 @@ class App:
                 print("! %s: %s" % (method, m))
             return None
 
-    def photo(self, chat, img, caption, kb=None, thread=None, silent=False):
-        """img: PNG байттары (биринчи жолу жүктөлөт) же Telegram file_id (кайра колдонуу). Кайтарат: file_id же None."""
+    def photo(self, chat, img, caption, kb=None, thread=None, silent=False, loud=False):
+        """img: PNG байттары (биринчи жолу жүктөлөт) же Telegram file_id (кайра колдонуу). Кайтарат: file_id же None.
+        loud=True — VIP группада да үн менен (сессия башталды, автор 04.12)."""
         try:
             if isinstance(img, (bytes, bytearray)):
                 fields = {"chat_id": chat, "caption": caption, "parse_mode": "HTML"}
-                if silent or quiet_chat(chat):
+                if silent or (quiet_chat(chat) and not loud):
                     fields["disable_notification"] = "true"
                 if thread:
                     fields["message_thread_id"] = thread
@@ -782,8 +783,8 @@ class App:
                 res = j.get("result") if j.get("ok") else None
             else:
                 pl = {"chat_id": chat, "photo": img, "caption": caption, "parse_mode": "HTML"}
-                if silent:
-                    pl["disable_notification"] = True
+                if silent or loud:
+                    pl["disable_notification"] = bool(silent)        # loud: False — api() аны үнсүз кылбайт
                 if thread:
                     pl["message_thread_id"] = thread
                 if kb is not None:
@@ -814,13 +815,14 @@ class App:
                 return True
         return self.send(chat, caption, kb)
 
-    def send(self, chat, text, kb=None, preview=False, thread=None, silent=False):
-        """preview: False/True же шилтеме (str) — анда ошол беттин сүрөтү чоң болуп тексттин үстүндө чыгат."""
+    def send(self, chat, text, kb=None, preview=False, thread=None, silent=False, loud=False):
+        """preview: False/True же шилтеме (str) — анда ошол беттин сүрөтү чоң болуп тексттин үстүндө чыгат.
+        loud=True — VIP группада да үн менен (сессия башталды)."""
         lp = ({"url": preview, "prefer_large_media": True, "show_above_text": True} if isinstance(preview, str) and preview.startswith("http")
               else {"is_disabled": not preview})
         p = {"chat_id": chat, "text": text, "parse_mode": "HTML", "link_preview_options": lp}
-        if silent:
-            p["disable_notification"] = True
+        if silent or loud:
+            p["disable_notification"] = bool(silent)
         if thread:
             p["message_thread_id"] = thread
         if kb is not None:
@@ -1652,17 +1654,18 @@ class App:
             for u in self.db.q("SELECT * FROM users WHERE signals=1 AND status='active' AND broker IN ('binodex','admin')"):
                 targets.append((u["id"], u.get("lang") or "kg", None))
         pics, sent = {}, 0
+        loud = kind == "session_open"                     # автор 04.12: «сессия башталды» гана үн менен, калганы үнсүз
         for chat, lang, th in targets:
             text = S.msg_session(kind, info, hist, lang)
             if lang not in pics:
                 pics[lang] = self.session_card(kind, info, hist, lang)
             ok = None
             if pics[lang] is not None and len(text) <= 1024:
-                fid = self.photo(chat, pics[lang], text, thread=th)
+                fid = self.photo(chat, pics[lang], text, thread=th, loud=loud)
                 if fid:
                     pics[lang], ok = fid, True
             if not ok:
-                ok = self.send(chat, text, thread=th)
+                ok = self.send(chat, text, thread=th, loud=loud)
             sent += 1 if ok else 0
             time.sleep(0.04)
         print("  → %s: %d алуучу" % (kind, sent))
@@ -2310,7 +2313,7 @@ def main():
     ap = argparse.ArgumentParser(description="AITRADING.KG Telegram-бот")
     ap.add_argument("--setup", action="store_true", help="бир жолу туташтыруу (Telegram + BingX API)")
     ap.add_argument("--no-signals", action="store_true", help="сигнал сканерисиз")
-    ap.add_argument("--exp", default=os.environ.get("TG_EXP", "5"), help="BinoDex экспирациясы: 5 (догон — 3/2 өзү)")
+    ap.add_argument("--exp", default=os.environ.get("TG_EXP", "3"), help="BinoDex экспирациясы: 3 (revert эрежеси ушуга текшерилген)")
     ap.add_argument("--lang", default=os.environ.get("TG_LANG", "kg"), choices=["kg", "ru"])
     ap.add_argument("--no-news", action="store_true", help="шашылыш жаңылыктарсыз (рынок плашкасы, твиттер)")
     a = ap.parse_args()
