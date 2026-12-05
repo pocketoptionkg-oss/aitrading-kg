@@ -118,13 +118,14 @@ def video_for(key, lang):
 #  Тексттер (KG / RU)
 # ======================================================================
 MENU = {
-    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "💬 Колдоо", "🌍 Тил / Язык"]],
-    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "💬 Поддержка", "🌍 Тил / Язык"]],
+    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "💬 Колдоо", "🌍 Тил / Язык"], ["📢 Ачык канал"]],
+    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "💬 Поддержка", "🌍 Тил / Язык"], ["📢 Открытый канал"]],
 }
+OPEN_CHANNEL = (os.environ.get("TG_OPEN_CHANNEL") or "https://t.me/+Hz_BkT5n_BJmZWUy").strip()   # автордун ачык Telegram-каналы (05.12)
 ADMIN_BTN = "🛠 ADMIN PANEL"
 ACTIONS = {}
 for _lang, rows in MENU.items():
-    for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang"], [b for r in rows for b in r]):
+    for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang", "channel"], [b for r in rows for b in r]):
         ACTIONS[_txt] = _act
 ACTIONS[ADMIN_BTN] = "admin"
 CMDS = {"/start": "start", "/signals": "signals", "/register": "register", "/learn": "learn", "/profile": "profile",
@@ -245,6 +246,8 @@ TX = {
         "admin_reply": "💬 <b>Админден жооп:</b>\n{t}",
         "site": "🌐 Сайт: анализатор, сигналдар, тренддер жана сабактар.",
         "btn_site": "🌐 AITRADING.KG ачуу",
+        "open_ch": "📢 <b>Биздин ачык Telegram-каналыбыз</b>\nЖаңылыктар, рыноктун анализи жана күндүн жыйынтыктары — бардыгы үчүн акысыз. Кошулуңуз 👇",
+        "btn_open_ch": "📢 Каналга кошулуу",
         "stats_title": "📊 Боттун сигнал статистикасы",
     },
     "ru": {
@@ -356,6 +359,8 @@ TX = {
         "admin_reply": "💬 <b>Ответ админа:</b>\n{t}",
         "site": "🌐 Сайт: анализатор, сигналы, тренды и уроки.",
         "btn_site": "🌐 Открыть AITRADING.KG",
+        "open_ch": "📢 <b>Наш открытый Telegram-канал</b>\nНовости, разборы рынка и итоги дня — бесплатно для всех. Подписывайтесь 👇",
+        "btn_open_ch": "📢 Перейти в канал",
         "stats_title": "📊 Статистика сигналов бота",
     },
 }
@@ -1070,6 +1075,8 @@ class App:
             return self.send(uid, T(u, "site"), {"inline_keyboard": [
                 [{"text": "📱 Открыть в Telegram" if (u.get("lang") == "ru") else "📱 Telegram ичинде ачуу", "web_app": {"url": app_url(u, self.is_admin(uid))}}],
                 [{"text": T(u, "btn_site"), "url": S.SITE_URL + "/"}]]})
+        if act == "channel":
+            return self.send(uid, T(u, "open_ch"), {"inline_keyboard": [[{"text": T(u, "btn_open_ch"), "url": OPEN_CHANNEL}]]})
         if act == "support":
             self.db.upd(uid, step="support")
             return self.send(uid, T(u, "support"))
@@ -1631,6 +1638,11 @@ class App:
         L = S.T[lang]
         rng = "%s–%s (%s)" % (S.hms(info["t0"], False), S.hms(info["tEnd"], False), "Бишкек")
         try:
+            if kind == "day_report":
+                xs, w, l, t = S.day_stats(info, hist)
+                rows = [(x["res"], "%s %s %s · %d %s" % (S.hms(x["t0"], False), x["name"], "▲" if x["dir"] > 0 else "▼", x["exp"], L["min"])) for x in xs]
+                return CARDS.card_session_close(L["day_head"].format(d=info["label"]), "Бишкек", w, l, t, rows, lang,
+                                                (L["r_win"], L["r_loss"], L["r_tie"]), L["ss_none"])
             if kind == "session_open":
                 return CARDS.card_session_open(L["ss_open"].format(n=info["n"]), rng,
                                                [L["ss_l1"].format(exp=" / ".join(map(str, info.get("exp") or [5]))), L["ss_l2"], L["ss_l3"]], lang)
@@ -1672,7 +1684,7 @@ class App:
         return sent > 0
 
     def publish(self, kind, sg, hist):
-        if kind in ("session_open", "session_close"):
+        if kind in ("session_open", "session_close", "day_report"):
             return self.publish_session(kind, sg, hist)
         if kind == "signal":
             if self.db.kv("signals_paused"):

@@ -64,6 +64,8 @@ MAX_PER_HOUR = int(os.environ.get("TG_MAX_PER_HOUR") or 20)         # сааты
 MIN_GAP = int(os.environ.get("TG_MIN_GAP_MIN") or 4) * 60000        # эки сигналдын ортосу, мүнөт (30.11: 20 болчу)
 LOSS_STREAK = int(os.environ.get("TG_LOSS_STREAK", "4"))   # ушунча минус катары менен болсо — тыныгуу
 COOL_MS = int(os.environ.get("TG_COOL_MIN", "10")) * 60000   # 2 сааттык сессияда 30 мүн тыныгуу өтө узун
+# Күндүн жыйынтыгы (автор 05.12: «4-декабрдын статистикасы 5-декабрда келсин»): кечээки сигналдар эртеси ушул саатта (Бишкек).
+DAY_REPORT_AT = os.environ.get("TG_DAY_REPORT_AT", "08:30")         # бош — өчүк
 SESSIONS = os.environ.get("TG_SESSIONS", "09:00-11:00,21:00-23:00")   # BinoDex соода сессиялары (Бишкек), 2 саатан; бош — күнү-түнү
 
 # BinoDex эрежеси 04.12: «revert» — Боллинджер (20, RV_BB σ) сыртында жабылган 1 мүн шам + RSI(7) чекте → артка кайтуу.
@@ -102,6 +104,8 @@ T = {
         "ss_none": "Бул сессияда сигнал болгон жок: рынок модельдин эрежесине туура келген жок.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Нөл: {t}", "ss_acc": "Сессиянын тактыгы: {pc}% ({n} сигнал)",
         "ss_next": "Кийинки сессия: {t} (Бишкек)",
+        "day_head": "КҮНДҮН ЖЫЙЫНТЫГЫ · {d}", "day_sess": "Сессия №{n} · {r}: плюс {w} · минус {l}",
+        "day_acc": "Күндүн тактыгы: {pc}% ({n} сигнал)", "day_more": "…жана дагы {k} сигнал",
         "risk_bx": "18+ · Соода тобокелдиктүү · Киреше кепилденбейт",
         "min": "мүнөт", "h1": "1 саат",
         "win": "сигнал туура чыкты", "loss": "сигнал туура эмес чыкты", "tie": "баа өзгөргөн жок",
@@ -138,6 +142,8 @@ T = {
         "ss_none": "В этой сессии сигналов не было: рынок не дал условий по правилам модели.",
         "ss_sum": "Плюс: {w} · Минус: {l} · Ноль: {t}", "ss_acc": "Точность сессии: {pc}% ({n} сигналов)",
         "ss_next": "Следующая сессия: {t} (Бишкек)",
+        "day_head": "ИТОГ ТОРГОВОГО ДНЯ · {d}", "day_sess": "Сессия №{n} · {r}: плюс {w} · минус {l}",
+        "day_acc": "Точность дня: {pc}% ({n} сигналов)", "day_more": "…и ещё {k} сигналов",
         "risk_bx": "18+ · Торговля рискованна · Доход не гарантирован",
         "min": "мин", "h1": "1 час",
         "win": "сигнал сработал", "loss": "сигнал не сработал", "tie": "цена не изменилась",
@@ -812,7 +818,48 @@ def session_stats(info, hist):
     return xs, sum(1 for x in xs if x["res"] == 1), sum(1 for x in xs if x["res"] == 0), sum(1 for x in xs if x["res"] == 2)
 
 
+def day_bounds(date_s):
+    """"2026-12-04" → (башы_ms, аягы_ms) Бишкек убактысы боюнча."""
+    d = datetime.strptime(date_s, "%Y-%m-%d").replace(tzinfo=BISHKEK)
+    return int(d.timestamp() * 1000), int((d + timedelta(days=1)).timestamp() * 1000)
+
+
+def day_stats(info, hist):
+    """Ошол күндүн BinoDex сигналдары (тынч «көлөкө» текшерүүлөр кирбейт — алар тарыхка жазылбайт)."""
+    a, b = info["t0"], info["tEnd"]
+    xs = [x for x in hist if x.get("mkt") == "binodex" and a <= x.get("t0", 0) < b and x.get("res") in (0, 1, 2)]
+    return xs, sum(1 for x in xs if x["res"] == 1), sum(1 for x in xs if x["res"] == 0), sum(1 for x in xs if x["res"] == 2)
+
+
+def msg_day(info, hist, lang):
+    L, e = T[lang], html.escape
+    xs, w, l, t = day_stats(info, hist)
+    lines = ["📅 <b>%s</b>" % e(L["day_head"].format(d=info["label"])), LINE]
+    for n, a, b in sessions_today(info["t0"] + 3 * 3600000):
+        ys = [x for x in xs if a <= x["t0"] < b + 20 * 60000]
+        if ys:
+            lines.append("🕗 " + e(L["day_sess"].format(n=n, r="%s–%s" % (hms(a, False), hms(b, False)),
+                                                        w=sum(1 for x in ys if x["res"] == 1), l=sum(1 for x in ys if x["res"] == 0))))
+    lines.append("📊 <b>%s</b>" % e(L["ss_sum"].format(w=w, l=l, t=t)))
+    if w + l >= 5:
+        lines.append("🎯 " + e(L["day_acc"].format(pc=jsround(w / (w + l) * 100), n=w + l)))
+    lines.append(LINE)
+    for x in xs[:15]:
+        m = {1: "✅", 0: "❌", 2: "➖"}[x["res"]]
+        lines.append("%s %s %s %s · %d %s%s %s" % (m, hms(x["t0"], False), e(x["name"]), "▲" if x["dir"] > 0 else "▼", x["exp"], e(L["min"]),
+                                                " · 🔁" if x.get("dogon") else "", hashtag(x)))
+    if len(xs) > 15:
+        lines.append(e(L["day_more"].format(k=len(xs) - 15)))
+    nx = next_session(now_ms())
+    if nx:
+        lines += [LINE, "⏭ " + e(L["ss_next"].format(t=hms(nx[1], False)))]
+    lines.append("#итог_дня")
+    return "\n".join(lines)
+
+
 def msg_session(kind, info, hist, lang):
+    if kind == "day_report":
+        return msg_day(info, hist, lang)
     L, e = T[lang], html.escape
     rng = "%s–%s (Бишкек)" % (hms(info["t0"], False), hms(info["tEnd"], False))
     if kind == "session_open":
@@ -1257,6 +1304,37 @@ class Bot:
             ss.pop(k, None)
         save_state(self.state_path, self.st)
 
+    def day_due(self, now):
+        """Кечээки күн (Y-m-d) — анын жыйынтыгы азыр жөнөтүлүшү керек болсо, болбосо None."""
+        if not DAY_REPORT_AT.strip() or "binodex" not in self.args.markets:
+            return None
+        t = datetime.fromtimestamp(now / 1000, BISHKEK)
+        try:
+            hh, mm = [int(v) for v in DAY_REPORT_AT.split(":")]
+        except ValueError:
+            return None
+        if (t.hour, t.minute) < (hh, mm):
+            return None
+        y = (t - timedelta(days=1)).strftime("%Y-%m-%d")
+        return None if self.st.get("dayrep", "") >= y else y
+
+    def day_tick(self):
+        now = now_ms()
+        y = self.day_due(now)
+        if not y:
+            return
+        a, b = day_bounds(y)
+        info = {"id": "day:" + y, "date": y, "label": datetime.fromtimestamp(a / 1000, BISHKEK).strftime("%d.%m"),
+                "t0": a, "tEnd": b, "n": 0, "mkt": "binodex", "exp": sorted(self.args.exp, reverse=True)}
+        xs = day_stats(info, self.st["history"])[0]
+        ok = True
+        if xs:                                            # соода болбогон күн (дем алыш, сигнал жок) — жыйынтык жок
+            ok = self.publish("day_report", info)
+            print("  📅 күндүн жыйынтыгы %s: %d сигнал%s" % (y, len(xs), "" if ok else " — жөнөтүлгөн жок, кийин кайра"))
+        if ok or now - a > 2 * 86400000:
+            self.st["dayrep"] = y
+            save_state(self.state_path, self.st)
+
     def streams(self):
         out = []
         if "binodex" in self.args.markets and session_at(now_ms()) and not fx_closed():
@@ -1269,6 +1347,10 @@ class Bot:
         self.hours_seed()
         self.resolve_due()
         self.session_tick()
+        try:
+            self.day_tick()
+        except Exception as e:  # noqa: BLE001 — жыйынтык жөнөтүлбөсө да сигналдар токтобойт
+            print("! күндүн жыйынтыгы: %s" % str(e)[:120])
         if self.bx is None or now_ms() - self.bx.get("_t", 0) > 3600000:
             self.bx = load_bx()
             self.bx["_t"] = now_ms()
@@ -1378,6 +1460,15 @@ class Bot:
         waits += [p["tEnd"] + 2000 - now for p in self.st["pending"]]
         if SESSIONS.strip() and not session_at(now):
             waits.append(self.st.get("shadow_t", 0) + SHADOW_EVERY - now + 500)
+        if DAY_REPORT_AT.strip() and not self.day_due(now):          # эртең мененки жыйынтыкка ойгонуу (дем алышта да)
+            try:
+                hh, mm = [int(v) for v in DAY_REPORT_AT.split(":")]
+                d = datetime.fromtimestamp(now / 1000, BISHKEK).replace(hour=hh, minute=mm, second=5, microsecond=0)
+                if d.timestamp() * 1000 <= now:
+                    d += timedelta(days=1)
+                waits.append(d.timestamp() * 1000 - now)
+            except ValueError:
+                pass
         if self.st.get("cool_until", 0) > now:
             waits.append(self.st["cool_until"] - now + 500)
         if SESSIONS.strip():
