@@ -13,6 +13,8 @@
      WHALE_ALERT_KEY коюлса — Whale Alert API (биржалардын аттары менен, бардык блокчейндер).
   📊 Күндүн жыйынтыгы — TG_DAY_H (22:00 Бишкек): BTC/ETH, лидер/аутсайдер, волатилдүүлүк 30 күндүн орточосуна
      салыштырмалуу, ликвидациялар лонг/шорт, киттер, Коркуу/Ачкөздүк индекси, капитализация. Сүрөт + тамаша менен.
+  ☀️ Кутман таң, крипто! — TG_MORNING (08:30 Бишкек): сүрөт-панель (капитализация, BTC графиги, коркуу/ач көздүк индекси,
+     ликвидациялар, BTC/ETH) + 3–4 сап. Канал/темага гана (ботто жазылгандарга жөнөтүлбөйт — ашыкча билдирме болбосун).
   📣 VIP жарнамасы — TG_PROMO_H (13:00): TG_PROMO_CHAT (болбосо TELEGRAM_CHANNEL) жана доступу жоктор (3 күндө бир).
 Кайда: жаңылыктар менен бирдей (tg_news.NewsDesk.dest: форумдагы /news темасы → TELEGRAM_CHANNEL).
 Колдонуучу профилинде «📰 Жаңылыктар» өчүк болсо — бул посттор да келбейт.
@@ -39,6 +41,11 @@ from collections import deque
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import market_pulse as MP  # noqa: E402
 
+try:                                    # постторго сүрөт (05.12): монетанын графиги, эртең мененки панель
+    import news_pics as NP  # noqa: E402
+except Exception:  # noqa: BLE001
+    NP = None
+
 BISHKEK = dt.timezone(dt.timedelta(hours=6))
 UA = "Mozilla/5.0 (compatible; AITRADING.KG market bot)"
 E = lambda s: html.escape(str(s if s is not None else ""), quote=False)  # noqa: E731
@@ -56,6 +63,7 @@ LIQ_HOUR = env_num("TG_LIQ_HOUR", 30_000_000)
 WHALE_BTC = env_num("TG_WHALE_BTC", 500)
 WHALE_USD = env_num("TG_WHALE_USD", 50_000_000)       # Whale Alert үчүн (бардык монеталар)
 DAY_H = int(env_num("TG_DAY_H", 22))
+MORNING = os.environ.get("TG_MORNING", "08:30")                  # «Кутман таң, крипто!» панели (Shark | AKULA стилинде); "off" — өчүк
 PROMO_H = int(env_num("TG_PROMO_H", 13))
 PROMO_USER_DAYS = 3
 MIN = 60_000
@@ -747,6 +755,33 @@ def day_msg(d, lang, seed=None):
 
 
 # ---------- сүрөт ----------
+def morning_msg(d, lang):
+    """«Кутман таң, крипто!» — сүрөттүн жазуусу. lang: kg / ru / both. Сандар — day_data'дан гана."""
+    both, ru = lang == "both", lang == "ru"
+
+    def L(kg, r):
+        return (kg if kg == r else kg + " · " + r) if both else (r if ru else kg)
+    c = d.get("coins") or {}
+    out = ["☀️ <b>%s</b>" % L("Кутман таң, крипто!", "Доброе утро, крипто!"), ""]
+    for sym, ic in (("BTC", "₿"), ("ETH", "Ξ")):
+        v = c.get(sym)
+        if v and v.get("last"):
+            out.append("%s %s <b>%s</b> %s %s" % (ic, sym, price(v["last"]), pct(v.get("chg")), "(24 саат / ч)" if both else L("(24 саат)", "(24 ч)")))
+    f = d.get("fng")
+    if f:
+        nm = {"extreme fear": ("катуу коркуу", "крайний страх"), "fear": ("коркуу", "страх"), "neutral": ("нейтралдуу", "нейтрально"),
+              "greed": ("ач көздүк", "жадность"), "extreme greed": ("катуу ач көздүк", "крайняя жадность")}.get(f["cls"], (f["cls"], f["cls"]))
+        out.append("😱 %s: <b>%d</b> — %s" % (L("Коркуу/ач көздүк", "Страх/жадность"), f["v"], L(*nm)))
+    lq = d.get("liq")
+    if lq and lq.get("total"):
+        h = min(24, int(round(lq.get("cov_h") or 24)))
+        out.append("💥 %s: <b>%s</b> (%s %d%%)" % (L("Ликвидациялар %d саат" % h, "Ликвидации %d ч" % h), usd(lq["total"], "ru" if ru else "kg"),
+                                               L("лонг", "лонги"), round(100 * lq["long"] / lq["total"])))
+    kg_n, ru_n = "ℹ️ Маалымат үчүн, соода сунушу эмес.", "ℹ️ Для информации, не торговая рекомендация."
+    out += ["", (kg_n + "\n" + ru_n) if both else (ru_n if ru else kg_n)]
+    return "\n".join(out)
+
+
 def day_card(d, lang):
     import tg_cards as TC
     from PIL import ImageDraw
@@ -855,19 +890,35 @@ class MarketDesk:
         txt = "🔐 Вступить в VIP" if lang == "ru" else "🔐 VIP'ке кошулуу"
         return {"inline_keyboard": [[{"text": txt, "url": "https://t.me/%s?start=vip" % bot}]]}
 
-    def post(self, make, users=False, kb=None, seed=None):
-        """Канал/тема: KG + RU бир постто (кыргызча биринчи). users=True — ботто жазылгандар (өз тилинде)."""
+    def post(self, make, users=False, kb=None, seed=None, img=None):
+        """Канал/тема: KG + RU бир постто (кыргызча биринчи). users=True — ботто жазылгандар (өз тилинде).
+        img: lang → PNG (монетанын графиги) — жазуусу ≤1024 болсо сүрөт менен."""
         seed = seed or str(now_ms())
         both = make("kg", seed) + "\n\n— — —\n\n" + make("ru", seed)
-        ch = self.news.to_channel(both, kb=kb("kg") if kb else None)
-        n = 0
+        ch = self.news.to_channel(both, kb=kb("kg") if kb else None, img=img)
+        n, fids = 0, {}
         if users:
             for u in self.users():
                 l = u.get("lang") or "kg"
-                if self.app.send(u["id"], make(l, seed), kb(l) if kb else None):
+                if self.news.send_pic(u["id"], make(l, seed), kb(l) if kb else None, img=img, lang=l, fids=fids):
                     n += 1
                 time.sleep(0.04)
         return ch, n
+
+    def pic(self, sym, tag):
+        return self.news.pics(lambda l: NP.asset_card(sym, l, tag)) if NP is not None else None
+
+    def morning_post(self, d=None, admin_only=None):
+        """☀️ Кутман таң, крипто! — панель + кыска текст. Канал/тема гана (ботто жазылгандарга эмес)."""
+        d = d or day_data(self.liq, self.whales)
+        img = self.news.pics(lambda l: NP.morning_card(d, l)) if NP is not None else None
+        if admin_only:
+            for l in ("both", "kg", "ru"):
+                self.news.send_pic(admin_only, morning_msg(d, l), img=img, lang=l)
+            return {"preview": True}
+        ch = self.news.to_channel(morning_msg(d, "both"), img=img)
+        print("☀️ Кутман таң → канал %s" % ("✓" if ch else "—"))
+        return {"channel": bool(ch)}
 
     def daily_counter(self, key, cap, gap_ms):
         st = self.db.kv(key) or {}
@@ -891,7 +942,7 @@ class MarketDesk:
             ok, st = self.daily_counter("liq_big_day", 4, 45 * MIN)
             if ok:
                 e = max(big, key=lambda x: x["usd"])
-                ch, _ = self.post(lambda l, s: liq_big_msg(e, l, s))
+                ch, _ = self.post(lambda l, s: liq_big_msg(e, l, s), img=self.pic(e["sym"], "liq"))
                 posted.add("%s:%s:%s" % (e["ex"], e["sym"], e["t"]))
                 self.db.kv_set("liq_posted", list(posted)[-300:])
                 self.bump("liq_big_day", st)
@@ -899,7 +950,7 @@ class MarketDesk:
         w = self.liq.window(HOUR)
         last = int(self.db.kv("liq_wave_t") or 0)
         if w["total"] >= LIQ_HOUR and now_ms() - last > 6 * HOUR:
-            ch, n = self.post(lambda l, s: liq_wave_msg(w, l, s), users=True)
+            ch, n = self.post(lambda l, s: liq_wave_msg(w, l, s), users=True, img=self.pic("BTC", "liq"))
             self.db.kv_set("liq_wave_t", now_ms())
             print("🔥 Ликвидация толкуну %s → канал %s · бот %d" % (usd(w["total"]), "✓" if ch else "—", n))
             self.app.notify_admins("🔥 Авто-пост: ликвидация толкуну %s (1 саат) · канал %s · ботто %d" % (usd(w["total"]), "✓" if ch else "жок", n))
@@ -914,7 +965,7 @@ class MarketDesk:
         if not ok:
             return
         e = max(fresh, key=lambda x: x.get("usd") or 0)
-        ch, _ = self.post(lambda l, s: whale_msg(e, l, s))
+        ch, _ = self.post(lambda l, s: whale_msg(e, l, s), img=self.pic(e.get("sym") or "BTC", "whale"))
         posted.add(e["hash"])
         self.db.kv_set("whale_posted", list(posted)[-300:])
         self.bump("whale_day", st)
@@ -999,6 +1050,11 @@ class MarketDesk:
         if t.hour == DAY_H and self.db.kv("day_done") != day:
             self.db.kv_set("day_done", day)
             self.day_post()
+        if MORNING != "off" and self.db.kv("morning_done") != day:
+            mh, mm = (int(x) for x in MORNING.split(":"))
+            if (mh, mm) <= (t.hour, t.minute) and t.hour < mh + 2:            # 2 сааттан кеч болсо — ошол күнү жок
+                self.db.kv_set("morning_done", day)
+                self.morning_post()
         if t.hour == PROMO_H and self.db.kv("promo_done") != day:
             self.db.kv_set("promo_done", day)
             self.promo_post()
@@ -1029,14 +1085,15 @@ class MarketDesk:
     # ---------- админ ----------
     def admin_rows(self):
         p = self.db.kv("market_paused")
-        return [[("📊 Күндүн жыйынтыгы (үлгү)", "mq:day"), ("💥🐳 Ликвидация/киттер", "mq:stat")],
+        return [[("📊 Күндүн жыйынтыгы (үлгү)", "mq:day"), ("☀️ Кутман таң (үлгү)", "mq:morning")],
+                [("💥🐳 Ликвидация/киттер", "mq:stat")],
                 [("▶️ Рынок посттору" if p else "⏸ Рынок посттору", "mq:pause"), ("📣 VIP жарнама (үлгү)", "mq:promo")]]
 
     def status_line(self):
         lv = self.liq.live()
-        return "Рынок: ликвидация Binance %s · Bybit %s · киттер %s · жыйынтык %02d:00 · VIP %02d:00%s" % (
+        return "Рынок: ликвидация Binance %s · Bybit %s · киттер %s · кутман таң %s · жыйынтык %02d:00 · VIP %02d:00%s" % (
             "✓" if lv.get("binance") else "—", "✓" if lv.get("bybit") else "—",
-            "✓" if now_ms() - self.whales.last < 10 * MIN else "—", DAY_H, PROMO_H, " · ⏸" if self.db.kv("market_paused") else "")
+            "✓" if now_ms() - self.whales.last < 10 * MIN else "—", MORNING, DAY_H, PROMO_H, " · ⏸" if self.db.kv("market_paused") else "")
 
     def on_admin_cb(self, u, data, msg):
         aid = u["id"]
@@ -1046,6 +1103,9 @@ class MarketDesk:
         if data == "mq:day":
             self.app.send(aid, "🔎 Маалымат чогултулууда… Эч кимге жөнөтүлбөйт, сизге гана үлгү (KG жана RU).")
             return self.day_post(admin_only=aid)
+        if data == "mq:morning":
+            self.app.send(aid, "🔎 Маалымат чогултулууда… Эч кимге жөнөтүлбөйт, сизге гана үлгү (канал үчүн KG+RU, анан KG жана RU).")
+            return self.morning_post(admin_only=aid)
         if data == "mq:promo":
             self.app.send(aid, "👀 VIP жарнамасы ушундай чыгат (кийинкиси — %d/%d). Эч кимге жөнөтүлгөн жок." % (
                 int(self.db.kv("promo_i") or 0) % len(PROMO) + 1, len(PROMO)))

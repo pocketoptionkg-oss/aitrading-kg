@@ -35,6 +35,12 @@ import urllib.request
 
 import market_pulse as MP
 
+try:                                    # жаңылыктарга сүрөт (адамдын сүрөтү же активдин графиги) — 05.12
+    import news_pics as NP
+except Exception as _e:  # noqa: BLE001 — Pillow жок болсо посттор мурункудай текст менен кетет
+    print("! news_pics: %s" % _e)
+    NP = None
+
 UA = "Mozilla/5.0 (compatible; AITRADING.KG bot)"
 TWEET_RE = re.compile(r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/(\d{1,25})", re.I)
 COOLDOWN_MS = 6 * 3600 * 1000      # бир эле рынок окуясы (мис. «24 с өсүү») — 6 саатта бир жолу
@@ -165,9 +171,10 @@ def market_msg(a, p, lang, site):
 
 
 def urgent_msg(d, lang, site):
+    """Админдин шашылыш жаңылыгы — Shark | AKULA стилинде: «⚡ ШАШЫЛЫШ: текст» (сайттын шилтемеси — баскычта)."""
     l = "ru" if lang == "ru" else "kg"
-    src = ("\n🔗 <a href=\"%s\">%s</a>" % (E(d["url"]), "Булак" if l == "kg" else "Источник")) if d.get("url") else ""
-    return "%s\n\n%s%s\n\n📰 <a href=\"%s/news.html\">AITRADING.KG</a>" % (HEAD[l], E(d["ky"] if l == "kg" else d["ru"]), src, site)
+    src = ("\n\n🔗 <a href=\"%s\">%s</a>" % (E(d["url"]), "Булак" if l == "kg" else "Источник")) if d.get("url") else ""
+    return "%s%s%s" % (HOT_PRE[l], E(d["ky"] if l == "kg" else d["ru"]), src)
 
 
 def tweet_msg(d, lang):
@@ -205,48 +212,103 @@ def _li(l):
     return 1 if l == "ru" else 0
 
 
-def news_block(x, l):
-    """Бир тилдеги бөлүк: калың аталыш + өзүбүздүн кыска мазмуну (болсо)."""
+def news_block(x, l, cut=None):
+    """Бир тилдеги бөлүк: калың аталыш + өзүбүздүн кыска мазмуну (болсо). cut — мазмундун узундугу (сүрөттүн жазуусу ≤1024)."""
     k = "ru" if l == "ru" else "ky"
     title = x.get(k) or x.get("ru") or x["orig"]
     summ = x.get("sum_" + k) or ""
-    return "<b>%s</b>%s" % (E(title), ("\n" + E(summ)) if summ else "")
+    if cut is not None and len(summ) > cut:
+        summ = (summ[:cut].rsplit(" ", 1)[0] + "…") if cut > 0 else ""
+    return "%s%s" % (E(title), ("\n" + E(summ)) if summ else "")
 
 
-def news_msg(x, lang, both=False):
-    """both=True — канал/тема үчүн: кыргызча + орусча бир постто. Шилтемелер — баскычтарда (news_kb)."""
+HOT_PRE = {"kg": "⚡ <b>ШАШЫЛЫШ:</b> ", "ru": "⚡ <b>СРОЧНО:</b> ", "both": "⚡ <b>ШАШЫЛЫШ · СРОЧНО:</b> "}
+
+
+def news_tag(x):
+    """Активдин тикери ($BTC, $TSLA) — Telegram'да басылат."""
+    if NP is None:
+        return ""
+    try:
+        return NP.cashtag(NP.detect(x)[1])
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def news_msg(x, lang, both=False, cut=None):
+    """Shark | AKULA стилинде (автор 05.12): кыска жөнөкөй текст, шашылышта «⚡ ШАШЫЛЫШ:/СРОЧНО:», сүрөт үстүндө.
+    Ылдыйда: $BTC тег · булак. both=True — канал/тема үчүн: кыргызча + орусча бир постто. Шилтемелер — баскычтарда."""
     l = "ru" if lang == "ru" else "kg"
-    lvl = x.get("imp") if x.get("imp") in NEWS_HEAD else "top"
-    cat = CAT_NAME.get(x.get("cat"))
-    tps = [TOPIC_NAME[t] for t in (x.get("tp") or []) if t in TOPIC_NAME][:2]
-    if x.get("who_ru"):                    # белгилүү адамдын сөзү
-        head = "🗣 <b>%s</b>" % E(x["who_ky"] + (" · " + x["who_ru"] if x["who_ru"] != x["who_ky"] else "") if both else (x["who_ru"] if l == "ru" else x["who_ky"]))
-        body = (["🇰🇬 " + news_block(x, "kg"), "", "🇷🇺 " + news_block(x, "ru")] if x.get("ky") else [news_block(x, "ru")]) if both else [news_block(x, l)]
-    elif both:
-        head = NEWS_HEAD[lvl][2] + (" · %s" % E(cat[0] if cat[0] == cat[1] else cat[0] + " / " + cat[1]) if cat else "")
-        body = ["🇰🇬 " + news_block(x, "kg"), "", "🇷🇺 " + news_block(x, "ru")] if x.get("ky") else [news_block(x, "ru")]
-    else:
-        head = NEWS_HEAD[lvl][_li(l)] + (" · %s" % E(cat[_li(l)]) if cat else "")
-        body = [news_block(x, l)]
-    n = x.get("n") or 1
-    if both:
-        src = "📰 %s%s · 🕒 %s (Бишкек)" % (E(x["src"]), (" +%d" % (n - 1)) if n > 1 else "", hhmm(x["t"]))
-    elif l == "ru":
-        src = "📰 %s%s · 🕒 %s (Бишкек)" % (E(x["src"]), (" и ещё %d изд." % (n - 1)) if n > 1 else "", hhmm(x["t"]))
-    else:
-        src = "📰 %s%s · 🕒 %s (Бишкек)" % (E(x["src"]), (" жана дагы %d басылма" % (n - 1)) if n > 1 else "", hhmm(x["t"]))
-    tag = ("🏷 " + " ".join("#" + re.sub(r"\W+", "_", t[0 if both else _li(l)]).strip("_") for t in tps)) if tps else ""
-    foot = NEWS_FOOT["kg"] if (both or l == "kg") else NEWS_FOOT["ru"]
+    hot = x.get("imp") == "hot"
     if both and x.get("ky"):
-        foot = NEWS_FOOT["kg"] + "\n" + NEWS_FOOT["ru"]
-    return "\n".join([head, ""] + body + ["", src] + ([tag] if tag else []))
+        if hot:
+            body = [HOT_PRE["kg"] + news_block(x, "kg", cut), "", HOT_PRE["ru"] + news_block(x, "ru", cut)]
+        else:
+            body = ["🇰🇬 " + news_block(x, "kg", cut), "", "🇷🇺 " + news_block(x, "ru", cut)]
+    elif both:
+        body = [(HOT_PRE["both"] if hot else "") + news_block(x, "ru", cut)]
+    else:
+        body = [(HOT_PRE[l] if hot else "") + news_block(x, l, cut)]
+    foot = " · ".join(s for s in (news_tag(x), "📰 " + E(x["src"])) if s)
+    return "\n".join(body + ["", foot])
+
+
+def fit_caption(make):
+    """make(cut) → текст. Сүрөттүн жазуусуна (≤1024 белги) баткан эң толук вариант же None."""
+    for cut in (None, 220, 150, 90, 0):
+        t = make(cut)
+        if cap_len(t) <= CAPTION:
+            return t
+    return None
+
+
+CAPTION = 1024
+
+
+def cap_len(text):
+    """Telegram санаган узундук — HTML тегдерисиз."""
+    return len(html.unescape(re.sub(r"<[^>]+>", "", text or "")))
 
 
 def news_kb(x, lang, site, both=False):
     l = "ru" if lang == "ru" else "kg"
     read = "📖 Толук окуу · Читать" if both else ("📖 Читать полностью" if l == "ru" else "📖 Толук окуу")
-    alln = "📰 Бардык жаңылыктар · Все новости" if both else ("📰 Все новости AITRADING.KG" if l == "ru" else "📰 Бардык жаңылыктар AITRADING.KG")
-    return {"inline_keyboard": [[{"text": read, "url": x["url"]}], [{"text": alln, "url": site + "/news.html#feed"}]]}
+    return {"inline_keyboard": [[{"text": read, "url": x["url"]}, {"text": "📰 AITRADING.KG", "url": site + "/news.html#feed"}]]}
+
+
+_EXCH = {"t": 0, "row": None}
+CONFIG_JS = os.path.join(os.path.dirname(HERE), "site", "assets", "js", "config.js")
+
+
+def exch_row():
+    """Биржалардын баскычтары (автордун партнёрдук шилтемелери config.js'тен: BINGX_REF_URL, BINODEX_REF_URL).
+    Shark | AKULA'дагыдай ар бир посттун астында. Өчүрүү: TG_NEWS_EXCH=0."""
+    if os.environ.get("TG_NEWS_EXCH", "1") == "0":
+        return None
+    if time.time() - _EXCH["t"] > 600:
+        row = []
+        try:
+            with open(CONFIG_JS, encoding="utf-8") as f:
+                js = f.read()
+            for name, key in (("BINGX", "BINGX_REF_URL"), ("BINODEX", "BINODEX_REF_URL")):
+                m = re.search(key + r'\s*:\s*"(https://[^"]+)"', js)
+                if m:
+                    row.append({"text": name, "url": m.group(1)})
+        except OSError:
+            pass
+        _EXCH.update(t=time.time(), row=row or None)
+    return _EXCH["row"]
+
+
+def add_exch(kb):
+    """Inline-баскычтарга биржалардын сабын кошот (бар болсо — кайталабайт)."""
+    row = exch_row()
+    if not row or (kb is not None and "inline_keyboard" not in kb):
+        return kb
+    rows = [list(r) for r in ((kb or {}).get("inline_keyboard") or [])]
+    if any(b.get("url") == row[0]["url"] for r in rows for b in r):
+        return kb
+    return {"inline_keyboard": rows + [list(row)]}
 
 
 def cal_title(e, l):
@@ -381,11 +443,55 @@ class NewsDesk:
             return "жок (/news же TELEGRAM_CHANNEL)"
         return "%s%s" % (ch, (" · тема #%s" % th) if th else "")
 
-    def to_channel(self, text, preview=False, kb=None):
+    def pics(self, make):
+        """make(lang) → PNG; ар бир тилге бир жолу тартылат, ката болсо None (пост текст менен кетет)."""
+        memo = {}
+
+        def get(l):
+            if l not in memo:
+                try:
+                    memo[l] = make(l) if NP is not None else None
+                except Exception as e:  # noqa: BLE001
+                    print("! жаңылыктын сүрөтү: %s" % e)
+                    memo[l] = None
+            return memo[l]
+        return get
+
+    def photo_msg(self, chat, png, caption, kb=None, thread=None):
+        """sendPhoto (PNG байттары) → билдирүү (message_id менен) же None.
+        VIP группа/канал — үнсүз, tg_bot.quiet_chat'тагыдай (TG_GROUP_SILENT=0 болсо — үн менен)."""
+        fields = {"chat_id": chat, "caption": caption, "parse_mode": "HTML"}
+        if os.environ.get("TG_GROUP_SILENT", "1") != "0" and str(chat).startswith(("-", "@")):
+            fields["disable_notification"] = "true"
+        if thread:
+            fields["message_thread_id"] = thread
+        if kb is not None:
+            fields["reply_markup"] = json.dumps(kb, ensure_ascii=False)
+        try:
+            body, ct = NP.multipart(fields, {"photo": ("news.png", png, "image/png")})
+            req = urllib.request.Request("https://api.telegram.org/bot%s/sendPhoto" % self.app.tg.token, data=body,
+                                         headers={"Content-Type": ct, "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                j = json.loads(r.read().decode("utf-8"))
+            return j.get("result") if j.get("ok") else None
+        except Exception as e:  # noqa: BLE001 — сүрөт өтпөсө текст жөнөтүлөт
+            print("! sendPhoto (жаңылык): %s" % self.app.tg.redact(e))
+            return None
+
+    def to_channel(self, text, preview=False, kb=None, img=None, cap=None):
+        """img: lang → PNG (self.pics). cap — сүрөттүн жазуусу (≤1024); берилбесе text батса — text."""
         chat, th = self.dest()
         if not chat:
             return None
-        r = self.app.send(chat, text, kb, preview=preview, thread=th)
+        kb = add_exch(kb)
+        r = None
+        if img is not None:
+            cap = cap or (text if cap_len(text) <= CAPTION else None)
+            png = img("both") if cap else None
+            if png:
+                r = self.photo_msg(chat, png, cap, kb, th)
+        if not r:
+            r = self.app.send(chat, text, kb, preview=preview, thread=th)
         if not r:
             return None
         mid = r.get("message_id")
@@ -405,11 +511,26 @@ class NewsDesk:
             url = ""
         return {"mid": mid, "url": url}
 
-    def to_users(self, make, kb=None, preview=False):
-        n = 0
+    def send_pic(self, chat, text, kb=None, preview=False, img=None, cap=None, lang="kg", fids=None):
+        """Бир адамга: сүрөт + жазуу (≤1024), болбосо текст. fids — {lang: file_id}: сүрөт бир жолу жүктөлөт."""
+        cap = cap or (text if cap_len(text) <= CAPTION else None)
+        if img is not None and cap:
+            pic = (fids or {}).get(lang) or img(lang)
+            if pic:
+                fid = self.app.photo(chat, pic, cap, kb)
+                if fid:
+                    if fids is not None:
+                        fids[lang] = fid
+                    return True
+        return bool(self.app.send(chat, text, kb, preview=preview))
+
+    def to_users(self, make, kb=None, preview=False, img=None, cap=None):
+        """cap: lang → сүрөттүн жазуусу (же None — make(l) батса ошол)."""
+        n, fids = 0, {}
         for u in self.db.q("SELECT * FROM users WHERE status<>'blocked' AND COALESCE(news,1)=1"):
             l = u.get("lang") or "kg"
-            if self.app.send(u["id"], make(l), kb(l) if kb else None, preview=preview):
+            if self.send_pic(u["id"], make(l), add_exch(kb(l) if kb else None), preview=preview, img=img,
+                             cap=cap(l) if cap else None, lang=l, fids=fids):
                 n += 1
             time.sleep(0.04)
         return n
@@ -436,8 +557,9 @@ class NewsDesk:
                 self.db.kv_set("urgent_state", st)
             return None
         lang = os.environ.get("TG_LANG", "kg")
-        ch = self.to_channel(market_msg(a, p, lang, self.site))
-        n = self.to_users(lambda l: market_msg(a, p, l, self.site))
+        img = self.pics(lambda l: NP.pulse_card(p, l))
+        ch = self.to_channel(market_msg(a, p, lang, self.site), img=img)
+        n = self.to_users(lambda l: market_msg(a, p, l, self.site), img=img)
         site = self.live.post({"type": "alert", "item": a, "push": True}) if self.live.ok() else {"error": "LIVE_KEY жок"}
         st.update({a["id"]: now, "active": a["id"], "site_t": now})
         self.db.kv_set("urgent_state", st)
@@ -554,13 +676,17 @@ class NewsDesk:
         """Кооз пост: канал/тема (KG+RU) → ботто жазылгандар (өз тилинде) → hot болсо сайт плашкасы + push."""
         summarize(x)
         site = self.site
-        pic = x.get("url") or False      # макаланын өз сүрөтү (og:image) — Telegram аны тексттин үстүнө чоң кылып көрсөтөт
+        pic = x.get("url") or False      # сүрөт тартылбаса — макаланын өз сүрөтү (og:image) тексттин үстүндө
+        img = self.pics(lambda l: NP.news_card(x, l))         # адамдын сүрөтү же активдин графиги (Shark | AKULA стили)
+        cap_both = fit_caption(lambda c: news_msg(x, "kg", both=True, cut=c))
         if admin_only:
-            self.app.send(admin_only, news_msg(x, "kg", both=True), news_kb(x, "kg", site, both=True), preview=pic)
-            self.app.send(admin_only, news_msg(x, "ru"), news_kb(x, "ru", site), preview=pic)
+            self.send_pic(admin_only, news_msg(x, "kg", both=True), news_kb(x, "kg", site, both=True), preview=pic, img=img, cap=cap_both, lang="both")
+            self.send_pic(admin_only, news_msg(x, "ru"), news_kb(x, "ru", site), preview=pic, img=img,
+                          cap=fit_caption(lambda c: news_msg(x, "ru", cut=c)), lang="ru")
             return {"preview": True}
-        ch = self.to_channel(news_msg(x, "kg", both=True), kb=news_kb(x, "kg", site, both=True), preview=pic)
-        n = self.to_users(lambda l: news_msg(x, l), kb=lambda l: news_kb(x, l, site), preview=pic)
+        ch = self.to_channel(news_msg(x, "kg", both=True), kb=news_kb(x, "kg", site, both=True), preview=pic, img=img, cap=cap_both)
+        n = self.to_users(lambda l: news_msg(x, l), kb=lambda l: news_kb(x, l, site), preview=pic, img=img,
+                          cap=lambda l: fit_caption(lambda c: news_msg(x, l, cut=c)))
         live = {}
         if x.get("imp") == "hot" and self.live.ok():
             live = self.live.post({"type": "urgent", "push": True, "item": {
@@ -795,7 +921,8 @@ class NewsDesk:
         aid = u["id"]
         if not self.channel:
             return self.app.send(aid, "❌ TELEGRAM_CHANNEL коюлган эмес. Твит алгач каналга чыгышы керек — сайтка да жарыяланган жок.")
-        ch = self.to_channel(tweet_msg(d, os.environ.get("TG_LANG", "kg")))
+        img = self.pics(lambda l: NP.text_card(d.get("ky") or d.get("text"), d.get("ru") or d.get("text"), l, "tweet", handle=d.get("handle")))
+        ch = self.to_channel(tweet_msg(d, os.environ.get("TG_LANG", "kg")), img=img)
         if not ch:
             return self.app.send(aid, "❌ Каналга жөнөтүлгөн жок (бот каналда админби?). Сайтка да жарыяланган жок.")
         item = {k: d.get(k, "") for k in ("url", "handle", "name", "date", "text", "ky", "ru")}
@@ -807,8 +934,9 @@ class NewsDesk:
     def publish_urgent(self, u, d):
         aid = u["id"]
         lang = os.environ.get("TG_LANG", "kg")
-        ch = self.to_channel(urgent_msg(d, lang, self.site))
-        n = self.to_users(lambda l: urgent_msg(d, l, self.site))
+        img = self.pics(lambda l: NP.text_card(d["ky"], d["ru"], l, "urgent"))
+        ch = self.to_channel(urgent_msg(d, lang, self.site), img=img)
+        n = self.to_users(lambda l: urgent_msg(d, l, self.site), img=img)
         site = self.live.post({"type": "urgent", "item": {"ky": d["ky"], "ru": d["ru"], "url": d.get("url", "")}, "push": True}) if self.live.ok() else {"error": "LIVE_KEY жок"}
         return self.app.send(aid, "✅ Шашылыш жаңылык жөнөтүлдү.\nКанал: %s · ботто: %d · сайт: %s · тиркемеге push: %s" % (
             E(ch["url"] or "✓") if ch else "жок", n, "✓" if site.get("ok") else "✗ " + E(site.get("error")), site.get("pushed", 0)))
