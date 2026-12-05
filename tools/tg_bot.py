@@ -368,6 +368,7 @@ LESSON_KEYS = [("l_basics", "basics"), ("l_bingx", "bingx"), ("l_binodex", "bino
 LESSON_VIDEO = {"l_basics": "basics", "l_bingx": "bingx-register", "l_binodex": "binodex-demo", "l_rules": "rules", "l_signal": "signals"}   # config.js → VIDEOS
 
 
+DAY_TEASER = os.environ.get("TG_DAY_TEASER", "1") != "0"   # доступу жоктарга күндүн кыскача жыйынтыгы + катталуу (05.12)
 FREE_SIGNALS = int(os.environ.get("TG_FREE_SIGNALS") or 2)       # катталбагандарга акысыз сигнал
 # VIP группа/канал: бардык посттор үнсүз келет (телефон дирилдебейт, автордун өтүнүчү 30.11). Өчүрүү: TG_GROUP_SILENT=0
 GROUP_SILENT = os.environ.get("TG_GROUP_SILENT", "1") != "0"
@@ -387,6 +388,9 @@ TX_GATE = {
                      "2. Эсепти толуктаңыз (милдеттүү)\n3. ID'ңизди ушул ботко жибериңиз — текшерилгенден кийин сигналдар ачылат.",
         "free_left": "🎁 Сизде дагы <b>{n}</b> акысыз сигнал бар — «⭐ Азыр эң мыкты» же жаңы сигнал келгенде.",
         "free_none": "🔒 Акысыз {m} сигнал колдонулду. Андан ары — катталуу + толуктоо милдеттүү.",
+        "day_lock": "📅 <b>Күндүн жыйынтыгы · {d}</b>\nBinoDex: ✅ плюс {w} · ❌ минус {l}\n\n"
+                    "🔒 Күндүн толук статистикасы (ар бир соода) жана бардык сигналдар — катышуучулар үчүн гана.\nДоступ алуу үчүн:\n"
+                    "1. Биздин шилтеме менен брокерде катталыңыз\n2. Эсепти толуктаңыз (милдеттүү)\n3. ID'ңизди ушул ботко жибериңиз — текшерилгенден кийин доступ ачылат 👇",
         "btn_site_sig": "🌐 Сайтта ачуу (сигналдар)",
         "ask_wa": "📱 Катталуудан мурун <b>WhatsApp номериңизди</b> жазыңыз (мисалы +996 700 123 456).\n"
                   "Команда катталуу жана толуктоо боюнча жардам берет. Почта жана сырсөз керек эмес.",
@@ -399,6 +403,9 @@ TX_GATE = {
                      "2. Пополните счёт (обязательно)\n3. Отправьте ID в этот бот — после проверки сигналы откроются.",
         "free_left": "🎁 У вас ещё <b>{n}</b> бесплатных сигнала — «⭐ Лучшее сейчас» или когда придёт новый сигнал.",
         "free_none": "🔒 Бесплатные {m} сигнала использованы. Дальше — регистрация + пополнение обязательно.",
+        "day_lock": "📅 <b>Итог торгового дня · {d}</b>\nBinoDex: ✅ плюс {w} · ❌ минус {l}\n\n"
+                    "🔒 Полная статистика дня (каждая сделка) и все сигналы — только для участников.\nЧтобы получить доступ:\n"
+                    "1. Зарегистрируйтесь у брокера по нашей ссылке\n2. Пополните счёт (обязательно)\n3. Отправьте ID в этот бот — после проверки доступ откроется 👇",
         "btn_site_sig": "🌐 Открыть на сайте (сигналы)",
         "ask_wa": "📱 Перед регистрацией напишите <b>номер WhatsApp</b> (например +996 700 123 456).\n"
                   "Команда поможет с регистрацией и пополнением. Почта и пароль не нужны.",
@@ -1654,6 +1661,36 @@ class App:
             print("! session card: %s" % e)
             return None
 
+    def publish_day(self, info, hist):
+        """Күндүн жыйынтыгы (автор 05.12: «итоги присылать в бот, доступ — через регистрацию и пополнение»).
+        Группага/каналга барбайт. Доступу барларга (BinoDex active) — толук карточка, жоктарга — кыскача + «📝 Катталуу»."""
+        if self.db.kv("signals_paused"):
+            return False
+        w, l = S.day_stats(info, hist)[1:3]
+        full = self.db.q("SELECT * FROM users WHERE signals=1 AND status='active' AND broker IN ('binodex','admin')")
+        lock = self.db.q("SELECT * FROM users WHERE signals=1 AND status IN ('new','wait_dep','pending','rejected')") if DAY_TEASER else []
+        pics, sent, teased = {}, 0, 0
+        for u in full:
+            lang = u.get("lang") or "kg"
+            text = S.msg_session("day_report", info, hist, lang)
+            if lang not in pics:
+                pics[lang] = self.session_card("day_report", info, hist, lang)
+            ok = None
+            if pics[lang] is not None and len(text) <= 1024:
+                fid = self.photo(u["id"], pics[lang], text, silent=True)
+                if fid:
+                    pics[lang], ok = fid, True
+            if not ok:
+                ok = self.send(u["id"], text, silent=True)
+            sent += 1 if ok else 0
+            time.sleep(0.04)
+        for u in lock:
+            if self.send(u["id"], T(u, "day_lock", d=info["label"], w=w, l=l), ik([[(T(u, "btn_register"), "menu:register")]]), silent=True):
+                teased += 1
+            time.sleep(0.04)
+        print("  → итог дня: %d толук, %d кыскача (доступ жок)" % (sent, teased))
+        return (sent + teased > 0) or not (full or lock)          # эч ким жок — кайра аракет кереги жок
+
     def publish_session(self, kind, info, hist):
         """Сессия: BinoDex каналы/темасы бар болсо — ошого; жок болсо — активдүү BinoDex колдонуучуларына (админ да)."""
         if self.db.kv("signals_paused"):
@@ -1684,7 +1721,9 @@ class App:
         return sent > 0
 
     def publish(self, kind, sg, hist):
-        if kind in ("session_open", "session_close", "day_report"):
+        if kind == "day_report":
+            return self.publish_day(sg, hist)
+        if kind in ("session_open", "session_close"):
             return self.publish_session(kind, sg, hist)
         if kind == "signal":
             if self.db.kv("signals_paused"):
