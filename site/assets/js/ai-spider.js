@@ -14,12 +14,12 @@
     var self = this;
     this.host = host;
     this.s = opts.scale || 1;
-    // 06.12: көрүнүшү (skin) — classic | neon | eye | tunduk. Сынап көрүү: ?spider=neon же localStorage «aitrading-spider»
+    // 06.12: көрүнүшү (skin) — neon (демейки, автор тандады) | classic | eye | tunduk.
+    // Сынап көрүү үчүн гана: ?spider=eye (сакталбайт — кийинки ачууда кайра демейки)
     var qs = (location.search.match(/[?&]spider=(\w+)/) || [])[1];
-    try { if (qs) localStorage.setItem("aitrading-spider", qs); } catch (e) { /* жеке режим */ }
-    var saved = null; try { saved = localStorage.getItem("aitrading-spider"); } catch (e) { /* жеке режим */ }
-    this.skin = opts.skin || qs || saved || Spider.DEFAULT_SKIN;
-    if (!SKINS[this.skin]) this.skin = "classic";
+    try { localStorage.removeItem("aitrading-spider"); } catch (e) { /* жеке режим */ }   // мурунку сыноолордун изи
+    this.skin = opts.skin || qs || Spider.DEFAULT_SKIN;
+    if (!SKINS[this.skin]) this.skin = Spider.DEFAULT_SKIN;
     this.trail = [];
     this.cv = document.createElement("canvas");
     this.cv.className = "aia-fx";
@@ -456,7 +456,7 @@
     });
   };
 
-  Spider.DEFAULT_SKIN = "classic";
+  Spider.DEFAULT_SKIN = "neon";
   Spider.SKINS = SKINS;
   window.AISpider = Spider;
 })();
