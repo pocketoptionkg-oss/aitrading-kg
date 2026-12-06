@@ -49,6 +49,11 @@ try:                                                  # сүрөттөр (Pillow
 except Exception:  # noqa: BLE001
     CARDS = None
 import tg_news as N  # noqa: E402  — шашылыш жаңылыктар, твиттер (канал → сайт → тиркеме)
+try:
+    import tg_content as CT  # noqa: E402  — күнүмдүк контент: рыноктор, жаңылыктар (крипта/ИИ/акциялар), TradingView идеясы, сабак (06.12)
+except Exception as _e:  # noqa: BLE001
+    print("! tg_content: %s" % _e)
+    CT = None
 import tg_partners as PT  # noqa: E402  — өнөктөштүк программа («Маркетинг» → панель)
 try:                                                  # ликвидациялар, киттер, күндүн жыйынтыгы, VIP жарнамасы
     import tg_market as MK  # noqa: E402
@@ -757,6 +762,7 @@ class App:
         self.username = None
         self.news = N.NewsDesk(self, enabled=news)
         self.market = MK.MarketDesk(self, self.news) if (MK is not None and news) else None
+        self.content = CT.ContentDesk(self, self.news) if (CT is not None and news and os.environ.get("TG_CONTENT", "1") != "0") else None
         self.partners = PT.Partners(self)
 
     # ---------- Telegram жардамчылары ----------
@@ -1022,6 +1028,9 @@ class App:
             return self.send(uid, COACH.plan_text(items, _t.time()) if items else "Не удалось прочитать канал YouTube, попробуйте позже.")
         if cmd in ("/hours", "/saat") and self.is_admin(uid):
             return self.hours_msg(uid)
+        if cmd in ("/kontent", "/content") and self.is_admin(uid) and self.content:
+            threading.Thread(target=self.content.preview, args=(uid,), daemon=True).start()
+            return self.send(uid, "🗞 Үлгүлөр даярдалып жатат (~1 мүн)…")
         if cmd in ("/kanal", "/channels") and self.is_admin(uid):
             return self.adm_channels(u)
         act = CMDS.get(cmd) if cmd else ACTIONS.get(text)
@@ -1407,7 +1416,7 @@ class App:
                  [("▶️ Сигналдарды улантуу" if paused else "⏸ Сигналдарды токтотуу", "adm:sig")], self.partners.admin_row()]
                 + ([[("📒 Блокнот заявок", "nb:p:0"), ("👥 Клиенты бота", "nb:c:in:0")], [("📥 Скачать PDF (заявки + клиенты)", "nb:pdf")]] if u["id"] == self.owner else []) + self.news.admin_rows()
                 + (self.market.admin_rows() if self.market else []))
-        text += "\n" + self.news.status_line() + (("\n" + self.market.status_line()) if self.market else "")
+        text += "\n" + self.news.status_line() + (("\n" + self.market.status_line()) if self.market else "") + (("\n" + self.content.status_line()) if self.content else "")
         if mid:
             return self.edit(u["id"], mid, text, kb)
         return self.send(u["id"], text, kb)
@@ -2253,6 +2262,9 @@ class App:
             threading.Thread(target=self.news.loop, daemon=True).start()
             if self.market:
                 threading.Thread(target=self.market.loop, daemon=True, name="market").start()
+            if self.content:
+                threading.Thread(target=self.content.loop, daemon=True, name="content").start()
+                print(self.content.status_line())
                 print("💥 Рынок: ликвидациялар (Binance+Bybit), киттер, жыйынтык %02d:00, VIP %02d:00" % (MK.DAY_H, MK.PROMO_H))
             print("⚠️ Шашылыш: рынок эрежеси ар 2 мүнөттө · %s" % self.news.status_line())
         threading.excepthook = lambda a: self.report_err("thread:%s" % getattr(a.thread, "name", "?"), a.exc_value)

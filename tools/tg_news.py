@@ -511,26 +511,26 @@ class NewsDesk:
             url = ""
         return {"mid": mid, "url": url}
 
-    def send_pic(self, chat, text, kb=None, preview=False, img=None, cap=None, lang="kg", fids=None):
+    def send_pic(self, chat, text, kb=None, preview=False, img=None, cap=None, lang="kg", fids=None, silent=False):
         """Бир адамга: сүрөт + жазуу (≤1024), болбосо текст. fids — {lang: file_id}: сүрөт бир жолу жүктөлөт."""
         cap = cap or (text if cap_len(text) <= CAPTION else None)
         if img is not None and cap:
             pic = (fids or {}).get(lang) or img(lang)
             if pic:
-                fid = self.app.photo(chat, pic, cap, kb)
+                fid = self.app.photo(chat, pic, cap, kb, silent=silent)
                 if fid:
                     if fids is not None:
                         fids[lang] = fid
                     return True
-        return bool(self.app.send(chat, text, kb, preview=preview))
+        return bool(self.app.send(chat, text, kb, preview=preview, silent=silent))
 
-    def to_users(self, make, kb=None, preview=False, img=None, cap=None):
+    def to_users(self, make, kb=None, preview=False, img=None, cap=None, silent=False):
         """cap: lang → сүрөттүн жазуусу (же None — make(l) батса ошол)."""
         n, fids = 0, {}
         for u in self.db.q("SELECT * FROM users WHERE status<>'blocked' AND COALESCE(news,1)=1"):
             l = u.get("lang") or "kg"
             if self.send_pic(u["id"], make(l), add_exch(kb(l) if kb else None), preview=preview, img=img,
-                             cap=cap(l) if cap else None, lang=l, fids=fids):
+                             cap=cap(l) if cap else None, lang=l, fids=fids, silent=silent):
                 n += 1
             time.sleep(0.04)
         return n
@@ -672,7 +672,7 @@ class NewsDesk:
         self.db.kv_set("nf_day", st)
         return res
 
-    def post_news(self, x, admin_only=None):
+    def post_news(self, x, admin_only=None, silent=False):
         """Кооз пост: канал/тема (KG+RU) → ботто жазылгандар (өз тилинде) → hot болсо сайт плашкасы + push."""
         summarize(x)
         site = self.site
@@ -686,7 +686,7 @@ class NewsDesk:
             return {"preview": True}
         ch = self.to_channel(news_msg(x, "kg", both=True), kb=news_kb(x, "kg", site, both=True), preview=pic, img=img, cap=cap_both)
         n = self.to_users(lambda l: news_msg(x, l), kb=lambda l: news_kb(x, l, site), preview=pic, img=img,
-                          cap=lambda l: fit_caption(lambda c: news_msg(x, l, cut=c)))
+                          cap=lambda l: fit_caption(lambda c: news_msg(x, l, cut=c)), silent=silent)
         live = {}
         if x.get("imp") == "hot" and self.live.ok():
             live = self.live.post({"type": "urgent", "push": True, "item": {
