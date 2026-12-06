@@ -6,7 +6,8 @@ Unbounded'де бул тамгалар жок — браузер аларды б
 Ошондуктан жоондугу (wght 200–900) шрифттин өзү менен кошо өзгөрөт.
 
 python tools/font_kg_letters.py site/assets/fonts
-(unbounded-cyrillic-ext.woff2 файлына жазат; булак: unbounded-cyrillic.woff2 + unbounded-latin.woff2)
+(булак: Google Fonts'тун unbounded-cyrillic-ext.woff2 + unbounded-cyrillic.woff2 + unbounded-latin.woff2,
+ натыйжа: unbounded-cyrillic-ext-kg.woff2 — жаңы ат, анткени шрифттер бир жылга кэштелет)
 Шрифт — SIL OFL 1.1, өзгөртүлгөн нуска (Reserved Font Name жок).
 """
 import os
@@ -104,7 +105,7 @@ if "HVAR" in ext:          # жаңы глифтер HVAR'да жок — туу
 if "post" in ext:
     ext["post"].extraNames = []
     ext["post"].mapping = {}
-out = os.path.join(D, "unbounded-cyrillic-ext.woff2")
+out = os.path.join(D, "unbounded-cyrillic-ext-kg.woff2")
 ext.flavor = "woff2"
 ext.save(out)
 print("ok", out, len(order), "глиф")
