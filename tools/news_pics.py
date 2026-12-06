@@ -6,7 +6,6 @@
   • болбосо — ошол жаңылыкка тиешелүү активдин графиги жана статистикасы 1280×720 (баа, 24 саат, 7 күн, макс/мин):
     биткоин, эфир…, алтын, мунай, доллар индекси, EUR/USD, S&P 500, Tesla, Nvidia… Актив тексттен табылат,
     табылбаса — адамга же категорияга жараша (крипто → BTC, валюта → DXY, акциялар → S&P 500);
-  • эртең менен «Кутман таң, крипто!» панели: капитализация, BTC графиги, коркуу/ач көздүк индекси, ликвидациялар.
 Маалымат: Binance (крипто), Yahoo Finance (валюта, металлдар, мунай, индекстер, акциялар) — 1 сааттык шамдар, 7 күн.
 Эч нерсе табылбаса же булак жооп бербесе — None (пост мурункудай текст менен кетет).
 
@@ -489,15 +488,6 @@ def _foot(d, text):
     d.text(S(TC.W - 48, TC.H - 40), "aitrading.kg", font=TC.font(22, True), fill=C["yellow"], anchor="rm")
 
 
-def usd_short(v):
-    if v is None:
-        return "—"
-    for div, s in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
-        if abs(v) >= div:
-            return "$%.2f%s" % (v / div, s)
-    return "$%.0f" % v
-
-
 # ---------------------------------------------------------------- 1) адам жөнүндө: чоң таза сүрөт (Shark | AKULA стилинде)
 def person_card(pid, lang="kg", tag="top"):
     """1080×1080: адамдын сүрөтү гана — бурчта кичинекей AITRADING.KG, ылдыйда майда автору/лицензиясы. Сүрөт жок болсо — None."""
@@ -625,97 +615,6 @@ def chart_card(lang="kg", asset="btc", tag="top", title=None, tiles=None, ms=Non
     return TC.png(img)
 
 
-# ---------------------------------------------------------------- 3) эртең мененки панель («Кутман таң, крипто»)
-FNG_NAME = {"extreme fear": ("Катуу коркуу", "Крайний страх"), "fear": ("Коркуу", "Страх"), "neutral": ("Нейтралдуу", "Нейтрально"),
-            "greed": ("Ач көздүк", "Жадность"), "extreme greed": ("Катуу ач көздүк", "Крайняя жадность")}
-
-
-def _gauge(d, cx, cy, r, v):
-    C, S, K = TC.C, TC.S, TC.K
-    segs = [(0, 25, C["red"]), (25, 45, (255, 159, 67)), (45, 55, C["yellow"]), (55, 75, (163, 230, 120)), (75, 100, C["mint"])]
-    for a, b, col in segs:
-        d.arc(S(cx - r, cy - r, cx + r, cy + r), start=180 + a * 1.8 + 1, end=180 + b * 1.8 - 1, fill=col, width=16 * K)
-    import math
-    ang = math.radians(180 + max(0, min(100, v)) * 1.8)
-    mx, my = cx + r * math.cos(ang), cy + r * math.sin(ang)
-    d.ellipse(S(mx - 14, my - 14, mx + 14, my + 14), fill=C["text"], outline=C["bg"], width=4 * K)
-
-
-def morning_card(d, lang="kg"):
-    """tg_market.day_data() → 1280×720 панель: капитализация, BTC графиги, коркуу/ач көздүк индекси, ликвидациялар, BTC/ETH."""
-    if not OK:
-        return None
-    C, S = TC.C, TC.S
-    cap, fng, liq, coins = d.get("cap"), d.get("fng"), d.get("liq"), d.get("coins") or {}
-    if not (cap or fng or coins):
-        return None
-    chg = (cap or {}).get("chg") or (coins.get("BTC") or {}).get("chg") or 0
-    img = TC.background(C["mint"] if chg > 0 else C["red"])
-    dr = ImageDraw.Draw(img)
-    TC.brand(dr, "ru" if lang == "ru" else "kg", d.get("t"))
-    ttl = lab(("Кутман таң, крипто!", "Доброе утро, крипто!"), lang)
-    dr.text(S(48, 116), ttl, font=TC.fit(dr, ttl, 40, 1180, True, 24), fill=C["text"], anchor="lt")
-    panel = TC.mix(C["bg"], C["panel"], 0.88)
-    # капитализация
-    dr.rounded_rectangle(S(48, 176, 760, 290), radius=18 * TC.K, fill=panel, outline=C["line"], width=2 * TC.K)
-    lt = lab(("Крипто рыногунун капиталы", "Капитализация крипторынка"), lang)
-    dr.text(S(68, 192), lt, font=TC.fit(dr, lt, 17, 440, False, 11), fill=C["muted"])
-    if cap:
-        v = usd_short(cap["usd"])
-        dr.text(S(68, 272), v, font=TC.font(46, True), fill=C["text"], anchor="ls")
-        dr.text(S(68 + TC.tw(dr, v, TC.font(46, True)) + 16, 266), pct(cap["chg"] / 100), font=TC.font(24, True), fill=_sign_col(cap["chg"]), anchor="ls")
-        dom = "%s %.1f%%" % (lab(("BTC үлүшү", "Доля BTC"), lang), cap["btc_dom"])
-        dr.text(S(740, 266), dom, font=TC.fit(dr, dom, 20, 220, True, 12), fill=C["yellow"], anchor="rs")
-    cs, src = candles("btc")
-    if cs:
-        _area(img, dr, (48, 306, 760, 540), cs, "usd", C["mint"] if stats(cs)["d1"] >= 0 else C["red"],
-              "BTC/USDT · " + lab(LAB["chart"], lang))
-    # коркуу / ач көздүк
-    dr.rounded_rectangle(S(784, 176, 1232, 400), radius=18 * TC.K, fill=panel, outline=C["line"], width=2 * TC.K)
-    lt = lab(("Коркуу жана ач көздүк индекси", "Индекс страха и жадности"), lang)
-    dr.text(S(1008, 196), lt, font=TC.fit(dr, lt, 16, 420, False, 10), fill=C["muted"], anchor="mt")
-    if fng:
-        _gauge(dr, 1008, 340, 104, fng["v"])
-        dr.text(S(1008, 336), str(fng["v"]), font=TC.font(46, True), fill=C["text"], anchor="ms")
-        nm = lab(FNG_NAME.get(fng["cls"], (fng["cls"], fng["cls"])), lang)
-        dr.text(S(1008, 372), nm, font=TC.fit(dr, nm, 20, 400, True, 12), fill=C["red"] if fng["v"] < 45 else C["mint"] if fng["v"] > 55 else C["yellow"], anchor="mt")
-    # ликвидациялар
-    dr.rounded_rectangle(S(784, 416, 1232, 540), radius=18 * TC.K, fill=panel, outline=C["line"], width=2 * TC.K)
-    h = int(round(liq["cov_h"])) if liq else 24
-    lt = lab(("Ликвидациялар · %d саат" % h, "Ликвидации · %d ч" % h), lang)
-    dr.text(S(804, 432), lt, font=TC.fit(dr, lt, 16, 400, False, 10), fill=C["muted"])
-    if liq and liq.get("total"):
-        dr.text(S(1212, 430), usd_short(liq["total"]), font=TC.font(26, True), fill=C["text"], anchor="rt")
-        frac = liq["long"] / liq["total"]
-        bx0, bx1 = 804, 1212
-        mid = bx0 + (bx1 - bx0) * frac
-        dr.rounded_rectangle(S(bx0, 478, bx1, 494), radius=8 * TC.K, fill=C["red"])
-        if frac > 0.02:
-            dr.rounded_rectangle(S(bx0, 478, max(bx0 + 16, mid), 494), radius=8 * TC.K, fill=C["mint"])
-        dr.text(S(bx0, 506), "%s %s" % (lab(("Лонг", "Лонг"), lang), usd_short(liq["long"])), font=TC.font(16, True), fill=C["mint"], anchor="lt")
-        dr.text(S(bx1, 506), "%s %s" % (lab(("Шорт", "Шорт"), lang), usd_short(liq["short"])), font=TC.font(16, True), fill=C["red"], anchor="rt")
-    elif d.get("up") is not None:                                    # ликвидация маалыматы жок (бот жаңы башталды) — монеталар
-        dr.rectangle(S(800, 428, 1216, 456), fill=panel)
-        lt = lab(("10 ири монета · 24 саат", "10 крупных монет · 24 ч"), lang)
-        dr.text(S(804, 432), lt, font=TC.fit(dr, lt, 16, 400, False, 10), fill=C["muted"])
-        dr.text(S(804, 500), "▲ %d" % d["up"], font=TC.font(30, True), fill=C["mint"], anchor="lm")
-        dr.text(S(1212, 500), "▼ %d" % d["dn"], font=TC.font(30, True), fill=C["red"], anchor="rm")
-    # плиткалар
-    items = []
-    for sym in ("BTC", "ETH"):
-        c = coins.get(sym)
-        if c and c.get("last"):
-            items.append(("%s · %s" % (sym, pct(c["chg"] / 100)), TC.money(c["last"], False), _sign_col(c.get("chg") or 0)))
-    if d.get("best"):
-        items.append((lab(("24 саат лидери", "Лидер 24 ч"), lang), "%s %s" % (d["best"][0], pct(d["best"][1] / 100)), _sign_col(d["best"][1])))
-    if d.get("worst"):
-        items.append((lab(("24 саат аутсайдери", "Аутсайдер 24 ч"), lang), "%s %s" % (d["worst"][0], pct(d["worst"][1] / 100)), _sign_col(d["worst"][1])))
-    if items:
-        _tiles(dr, (48, 556, 1232, 640), items)
-    _foot(dr, "%s: %s · CoinGecko · alternative.me" % (lab(LAB["data"], lang), " · ".join(d.get("src") or ["Binance"])))
-    return TC.png(img)
-
-
 # ---------------------------------------------------------------- постторго
 def detect(x):
     """news_feed'дин жаңылыгы → (адам, актив)."""
@@ -818,14 +717,6 @@ def _demo(out):
     _save(out, "11_rynok_pulse_both", pulse_card({"m24": -5.4, "m1h": -1.2, "up24": 1, "dn24": 9}, "both"))
     _save(out, "12_likvidaciya_sol_both", asset_card("SOLUSDT", "both", "liq"))
     _save(out, "13_tvit_mask_both", text_card("Маск X'те жазды: Dogecoin — элдин валютасы", "Маск написал в X: Dogecoin — народная валюта", "both", "tweet", handle="elonmusk"))
-    try:
-        import tg_market as TM
-        d = TM.day_data()
-    except Exception as e:  # noqa: BLE001
-        print("! day_data: %s" % e)
-        d = {}
-    for lang in ("both", "kg", "ru"):
-        _save(out, "14_kutman_tan_%s" % lang, morning_card(d, lang))
 
 
 if __name__ == "__main__":
