@@ -816,8 +816,11 @@
   }
 
   function hiddenRecently() { var v = +store(PWA_KEY) || 0; return Date.now() - v < 7 * 864e5; }
+  /* МАКЕТ: окно установки — не при первом визите, а со второго (первый экран свободен) */
+  var VISITS = (+store("aitrading-visits") || 0) + 1; store("aitrading-visits", VISITS);
   function maybeShowInstall() {
     if (isStandalone() || hiddenRecently() || !isPhone()) return;
+    if (VISITS < 2) return;
     openInstall(false);
   }
   /* full=true — футердеги «Тиркеме» шилтемесинен: толук нускама */
