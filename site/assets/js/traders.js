@@ -105,7 +105,7 @@
     glow2.addColorStop(0, "rgba(255,204,21,0.12)"); glow2.addColorStop(1, "rgba(255,204,21,0)");
     ctx.fillStyle = glow2; ctx.fillRect(0, 0, W, H);
 
-    var head = "Montserrat, 'Segoe UI', sans-serif", body = "Inter, 'Segoe UI', sans-serif";
+    var head = "Unbounded, 'Segoe UI', sans-serif", body = "Inter, 'Segoe UI', sans-serif";
     var top = S.fmt === "st" ? 120 : 48;
     // Бренд
     rr(ctx, 60, top, 92, 64, 16); ctx.fillStyle = "#5ce8aa"; ctx.fill();

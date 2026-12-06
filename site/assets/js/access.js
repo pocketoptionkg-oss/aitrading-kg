@@ -63,7 +63,7 @@
 
   (function css() {
     var l = document.createElement("link");
-    l.rel = "stylesheet"; l.href = "assets/css/access.css";
+    l.rel = "stylesheet"; l.href = "assets/css/access.css" + (window.AT_V ? "?v=" + window.AT_V : "");
     document.head.appendChild(l);
   })();
 

@@ -41,7 +41,7 @@
   var cssReady = new Promise(function (res) {
     var l = document.createElement("link");
     l.rel = "stylesheet";
-    l.href = "assets/css/chartbox.css";
+    l.href = "assets/css/chartbox.css" + (window.AT_V ? "?v=" + window.AT_V : "");
     l.onload = res;
     l.onerror = res;
     document.head.appendChild(l);
