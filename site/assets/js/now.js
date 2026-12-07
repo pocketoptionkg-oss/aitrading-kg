@@ -70,15 +70,16 @@
     var box = document.querySelector("[data-now]");
     if (!box) return;
     if (!data) { box.innerHTML = [1, 2, 3].map(function () { return '<div class="now-card sk"><span class="now-h">' + T("now.loading") + '</span><span class="sk-l"></span><span class="sk-l s"></span></div>'; }).join(""); return; }
-    var b = data.b, c = data.c, n = data.n, out = [];
+    // ар бир файл өзүнчө: бирөө жүктөлбөсө, калган карточкалар баары бир көрүнөт (Codex'тин эскертүүсү)
+    var b = data.b || {}, c = data.c, n = data.n || {}, out = [];
     // 1) өсүп жаткан актив — BingX'те 7 күндө текшерилгендерден биринчиси
     var g = (b.growing || [])[0];
     if (g) out.push(card("grow", T("now.grow"),
       '<span class="now-big">' + esc(g.name && g.name !== g.base ? g.name : g.base) + ' <b class="up">+' + g.chg7.toFixed(1) + '%</b></span><span class="now-sub tab">' + esc(g.base) + " · " + price(g.last) + " · " + T("now.grow_sub", { d: g.up }) + "</span>",
       T("now.upd") + " " + clock(b.updated) + " · BingX", "#trends"));
     // 2) жакынкы маанилүү окуя (imp 3)
-    var now = Date.now(), ev = (c.events || []).filter(function (e) { return e.imp === 3 && e.t > now; }).sort(function (a, z) { return a.t - z.t; })[0];
-    out.push(card("event", T("now.event"),
+    var now = Date.now(), ev = ((c && c.events) || []).filter(function (e) { return e.imp === 3 && e.t > now; }).sort(function (a, z) { return a.t - z.t; })[0];
+    if (c) out.push(card("event", T("now.event"),
       ev ? '<span class="now-big">' + esc(ev[lang()] || ev.ru || ev.en) + '</span><span class="now-sub"><b class="cur">' + esc(ev.cur) + "</b> " + T("now.event_in", { t: '<b class="tab" data-cd="' + ev.t + '">' + hm(ev.t - now) + "</b>" }) + (ev.fc ? " · " + (lang() === "ru" ? "прогноз " : "болжол ") + esc(ev.fc) : "") + "</span>"
          : '<span class="now-big">' + T("now.none_ev") + '</span><span class="now-sub">' + T("now.none_ev_sub") + "</span>",
       T("now.event_go"), "news.html#calendar"));
@@ -89,6 +90,7 @@
       '<span class="now-big now-clamp">' + esc(top[lang()] || top.ru || top.orig) + '</span><span class="now-sub">' + esc(top.src) + " · " + ago(top.t) + "</span>",
       T("now.news_go"), "news.html"));
     box.innerHTML = out.join("");
+    box.hidden = !out.length;                              // маалымат такыр жок — блок жашырылат
   }
 
   function tick() {
@@ -96,10 +98,11 @@
   }
 
   function load() {
-    var get = function (u) { return fetch(u, { cache: "no-cache" }).then(function (r) { return r.json(); }); };
+    var get = function (u) {
+      return fetch(u, { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    };
     Promise.all([get("assets/data/bingx.json"), get("assets/data/calendar.json"), get("assets/data/news.json")])
-      .then(function (r) { data = { b: r[0], c: r[1], n: r[2] }; render(); })
-      .catch(function () { /* маалымат жок — карточкалар жашырылат */ var box = document.querySelector("[data-now]"); if (box) box.hidden = true; });
+      .then(function (r) { data = { b: r[0], c: r[1], n: r[2] }; render(); });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
