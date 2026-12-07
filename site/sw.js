@@ -1,6 +1,6 @@
 /* AITRADING.KG — service worker: телефонго орнотуу (PWA), офлайн кабык жана билдирмелер.
    Маалымат (assets/data/*, биржа API) — ар дайым тармактан; калган файлдар — кэштен тез. */
-var VERSION = "aitrading-v7";
+var VERSION = "aitrading-20261207a";
 var PREFS = "aitrading-prefs";   // колдонуучунун тили (билдирменин тили үчүн) — жаңыртууда өчүрүлбөйт
 var SHELL = [
   "./", "index.html", "forecast.html", "trends.html", "news.html", "learn.html", "marketing.html", "analyzer.html", "register.html", "tools.html", "security.html", "traders.html",
@@ -8,7 +8,7 @@ var SHELL = [
   "assets/css/style.css", "assets/js/config.js", "assets/js/i18n.js", "assets/js/main.js", "assets/js/ai-engine.js",
   "assets/js/ai-voice.js", "assets/js/ai-spider.js", "assets/js/ai-analyst.js", "assets/js/ai-page.js", "assets/js/trends.js",
   "assets/js/posts.js", "assets/js/home.js", "assets/js/news.js", "assets/js/analyzer.js", "assets/vendor/lightweight-charts-4.2.0.js",
-  "assets/js/alerts.js", "assets/js/i18n-news.js", "assets/img/author-avatar.webp",
+  "assets/js/alerts.js", "assets/js/i18n-news.js", "assets/js/now.js", "assets/css/now.css", "assets/img/author-avatar.webp",
   "assets/img/favicon.svg", "assets/img/icon-192.png", "assets/img/icon-512.png", "assets/img/author.webp", "assets/img/binodex-logo.png",
   "manifest.webmanifest"
 ];
@@ -35,7 +35,7 @@ self.addEventListener("fetch", function (e) {
     var copy = r.clone();
     caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
     return r;
-  }).catch(function () { return caches.match(e.request).then(function (m) { return m || caches.match("index.html"); }); }));
+  }).catch(function () { return caches.match(e.request, { ignoreSearch: true }).then(function (m) { return m || caches.match("index.html"); }); }));
 });
 
 /* Билдирмени басканда — сайтты ачуу (тышкы шилтеме болсо — жаңы терезеде) */

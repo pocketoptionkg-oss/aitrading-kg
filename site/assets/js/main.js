@@ -3,6 +3,9 @@
   "use strict";
 
   var CFG = window.AITRADING_CONFIG || {};
+  /* Ассеттердин версиясы (tools/bump_assets.py) — main.js'тин өз ?v= белгисинен; кийин жүктөлгөн файлдар да ошол версия менен */
+  var AT_V = window.AT_V = (function () { var c = document.currentScript; var m = c && /[?&]v=([^&#]+)/.exec(c.src); return m ? m[1] : ""; })();
+  function vq(p) { return AT_V ? p + "?v=" + AT_V : p; }
   var DICT = window.AITRADING_I18N || { ky: {}, ru: {} };
   var LANG_KEY = "aitrading-lang";
   var IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(location.hostname);
@@ -697,7 +700,7 @@
     if (!cbxP) {
       cbxP = new Promise(function (res, rej) {
         var s = document.createElement("script");
-        s.src = "assets/js/chartbox.js";
+        s.src = vq("assets/js/chartbox.js");
         s.onload = function () { window.ATChart ? res(window.ATChart) : rej(); };
         s.onerror = function () { cbxP = null; rej(); };
         document.head.appendChild(s);
@@ -735,9 +738,9 @@
   }
   /* WhatsApp заявкасы (брокерде катталуудан мурун) жана сигналдарга доступ — assets/js/access.js */
   function initAccessGate() {
-    if (window.ATGate || document.querySelector('script[src$="access.js"]')) return;
+    if (window.ATGate || document.querySelector('script[src*="assets/js/access.js"]')) return;
     var s = document.createElement("script");
-    s.src = "assets/js/access.js";
+    s.src = vq("assets/js/access.js");
     document.head.appendChild(s);
   }
   function initChartLinks() {
@@ -813,8 +816,11 @@
   }
 
   function hiddenRecently() { var v = +store(PWA_KEY) || 0; return Date.now() - v < 7 * 864e5; }
+  /* МАКЕТ: окно установки — не при первом визите, а со второго (первый экран свободен) */
+  var VISITS = (+store("aitrading-visits") || 0) + 1; store("aitrading-visits", VISITS);
   function maybeShowInstall() {
     if (isStandalone() || hiddenRecently() || !isPhone()) return;
+    if (VISITS < 2) return;
     openInstall(false);
   }
   /* full=true — футердеги «Тиркеме» шилтемесинен: толук нускама */
@@ -906,9 +912,9 @@
 
   /* «⚠️ Шашылыш» плашкасы жана билдирмелер (assets/js/alerts.js) — бардык беттерде */
   function initAlerts() {
-    if (window.ATAlerts || document.querySelector('script[src$="alerts.js"]')) return;
+    if (window.ATAlerts || document.querySelector('script[src*="assets/js/alerts.js"]')) return;
     var s = document.createElement("script");
-    s.src = "assets/js/alerts.js";
+    s.src = vq("assets/js/alerts.js");
     s.async = true;
     document.body.appendChild(s);
   }

@@ -1,0 +1,52 @@
+/* МАКЕТ (06.12): «Азыр рынокто» — биринчи экран. Токендер style.css'тен («Аврора»). */
+.hero-ai .now-col h1 { font-size: clamp(1.7rem, 4vw, 2.9rem); margin: 10px 0 16px; line-height: 1.12; }
+.now-grid { display: grid; gap: 10px; }
+.now-card {
+  position: relative; display: grid; gap: 4px; padding: 12px 14px 11px; border-radius: 16px; text-decoration: none; color: var(--text);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.025)); border: 1px solid var(--line-2);
+  backdrop-filter: blur(12px); transition: border-color .2s, transform .2s;
+}
+.now-card:hover { border-color: rgba(92, 232, 170, 0.45); transform: translateY(-1px); }
+.now-card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--mint); }
+.now-card.event::before { background: var(--yellow); }
+.now-card.news::before { background: #6ea8ff; }
+.now-h { font: 600 0.74rem/1.2 var(--font-body); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.now-big { font: 600 1.02rem/1.3 var(--font-body); color: var(--text); }
+.now-big .up { color: #2ee59d; font-variant-numeric: tabular-nums; }
+.now-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.now-sub { font-size: 0.84rem; color: var(--muted); }
+.now-sub b { color: var(--text); font-weight: 600; }
+.now-sub .cur { display: inline-block; padding: 1px 6px; margin-right: 2px; border-radius: 6px; background: rgba(255, 204, 21, 0.14); color: var(--yellow); font-size: .76rem; }
+.tab { font-variant-numeric: tabular-nums; }
+.now-f { font-size: 0.78rem; color: var(--dim); }
+.now-card:hover .now-f { color: var(--mint); }
+.now-card.sk { min-height: 92px; }
+.sk-l { display: block; height: 14px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.12), rgba(255,255,255,.05)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+.sk-l.s { width: 60%; }
+@keyframes sk { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk-l { animation: none; } .now-card { transition: none; } }
+.now-cta { margin-top: 16px; }
+.now-what { margin: 10px 0 0; font-size: 0.86rem; color: var(--muted); max-width: 40em; }
+.now-risk { margin-top: 8px; font-size: 0.8rem; }
+/* ПК: карточки — үч мамыча, ИИ-анализатор оң жакта калат */
+@media (min-width: 640px) and (max-width: 1039.98px) { .now-grid { grid-template-columns: repeat(3, 1fr); } }
+/* Телефон: биринчи экранга баары батсын */
+@media (max-width: 639.98px) {
+  .hero { padding: 14px 0 32px; }
+  .hero-ai .now-col .kicker { display: none; }
+  .hero-ai .now-col h1 { font-size: 1.45rem; margin: 0 0 12px; }
+  .now-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .now-card.news { grid-column: 1 / -1; }
+  .now-card { padding: 9px 11px 8px; gap: 3px; border-radius: 14px; }
+  .now-card::before { top: 9px; bottom: 9px; }
+  .now-h { font-size: 0.66rem; }
+  .now-big { font-size: 0.9rem; }
+  .now-card.event .now-big { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .now-sub { font-size: 0.76rem; }
+  .now-card.grow .now-f, .now-card.event .now-f { display: none; }
+  .now-card.news .now-f { display: none; }
+  .now-cta { margin-top: 12px; gap: 8px; flex-wrap: nowrap; }
+  .now-cta .btn { flex: 1 1 auto; justify-content: center; padding-inline: 12px; font-size: .9rem; }
+  .now-what { font-size: 0.8rem; margin-top: 8px; }
+  .now-risk { font-size: 0.74rem; margin-top: 4px; }
+}
