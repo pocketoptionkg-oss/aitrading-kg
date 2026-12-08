@@ -92,6 +92,8 @@
     /* Паук */
     this.spider = new AISpider(r, { scale: this.mode === "hero" ? 0.82 : 1 });
     this.spider.onFrame = function (x, y) { self.placeSay(x, y); };
+    // 08.12: анализатор экрандан чыкканда анын ичиндеги CSS-анимациялар (сканер, спиннер) токтойт
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { r.classList.toggle("aia-off", !e[0].isIntersecting); }).observe(r);
 
     /* График */
     var opts = {
@@ -413,10 +415,16 @@
     b.hidden = !txt;
     b.textContent = txt || "";
     b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+    this._sayKey = null;
+    if (txt && this.spider) this.placeSay(this.spider.pos.x, this.spider.pos.y);
   };
   Analyst.prototype.placeSay = function (x, y) {
     var b = this.el.say;
     if (b.hidden) return;
+    // 08.12: ар бир кадрда өлчөө (offsetWidth) барак макетин кайра эсептетчү — орун же текст өзгөргөндө гана
+    var key = Math.round(x) + "," + Math.round(y) + "," + b.textContent.length;
+    if (key === this._sayKey) return;
+    this._sayKey = key;
     var W = this.root.clientWidth, bw = b.offsetWidth, bh = b.offsetHeight;
     var left = x + 22, top = y - bh - 18;
     if (left + bw > W - 8) left = x - bw - 22;

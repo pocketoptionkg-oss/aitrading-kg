@@ -1758,3 +1758,32 @@ h3 { font-weight: 500; font-size: 1rem; letter-spacing: -0.01em; }
 .pro-syms button[aria-pressed="true"] { background: var(--mint); color: var(--mint-ink); border-color: var(--mint); }
 .pro-hint { margin: 0; font-size: 0.8rem; color: var(--dim); }
 @media (max-width: 767.98px), (pointer: coarse) { .pro-cats button, .pro-syms button { min-height: 44px; } }
+
+/* ==========================================================================
+   08.12 ЫЛДАМДЫК: телефондо (сенсор / тар экран) жана «аз кыймыл» режиминде оор эффекттер өчөт.
+   Себеп: кыймылдаган бүдөмүк фон + айнек (backdrop-filter) + айланган рамка ар бир кадрда кайра
+   тартылып, телефондун процессорун 80–90% жүктөп турган — скролл жана паук «котурап» калчу.
+   Скорость: на телефоне убираем постоянную перерисовку (анимированный размытый фон, стекло, вращающаяся рамка).
+   ========================================================================== */
+@media (pointer: coarse), (max-width: 767.98px), (prefers-reduced-motion: reduce) {
+  body::before { animation: none; filter: none; inset: 0; }
+  .hero::after { animation: none; }
+  .aia::before { animation: none; }
+  .aia-wrap > .deco { display: none; }
+  .art .float, .art .pulse, .hero-art .hub { animation: none; }
+  .art circle.a2f { display: none; }   /* SMIL-чекиттер (ai-page.js тындырат) */
+  .dot, .ur-dot, .kicker .dot, .updated .dot { animation: none; }
+  .aia-bot-body, .aia-glow { animation: none; }
+  .aia-bot-body { filter: none; }
+  /* Айнек → тунук эмес фон (сүрөт дээрлик ошондой, бирок кадр сайын бүдөмүктөтүү жок) */
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .site-header { background: rgba(6, 9, 17, 0.95); }
+  .tabbar { background: rgba(11, 17, 28, 0.98); }
+  .mcta { background: rgba(7, 11, 18, 0.98); }
+  .aia { background: radial-gradient(120% 80% at 100% 0%, rgba(92, 232, 170, 0.1), transparent 55%), linear-gradient(180deg, rgb(16, 23, 39), rgb(9, 13, 24));
+    box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+  .site-footer { background: rgba(3, 5, 10, 0.95); }
+  .drawer-backdrop, .cbx-back, .ld-back { background: rgba(2, 5, 10, 0.86); }
+}
+/* Анализатор экрандан тышта — ичиндеги анимациялар тыным алат (ai-analyst.js «aia-off» класс) */
+.aia-off::before, .aia-off *, .aia-off *::before, .aia-off *::after { animation-play-state: paused !important; }

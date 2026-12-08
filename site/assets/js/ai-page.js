@@ -148,3 +148,18 @@
   document.addEventListener("DOMContentLoaded", syncBroker);
   if (document.readyState !== "loading") syncBroker();
 })();
+
+/* 08.12 ылдамдык: баштагы сүрөттөгү SVG-анимация (<animateMotion>) экрандан тышта да ар бир кадрда
+   бүт баракты кайра тарттырчу. Телефондо — өчүк; компьютерде — сүрөт көрүнгөндө гана жүрөт. */
+(function () {
+  var mq = function (q) { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
+  var lite = mq("(pointer: coarse)") || mq("(max-width: 767.98px)") || mq("(prefers-reduced-motion: reduce)");
+  function init() {
+    [].forEach.call(document.querySelectorAll(".art svg"), function (svg) {
+      if (!svg.querySelector("animateMotion, animate, animateTransform") || !svg.pauseAnimations) return;
+      if (lite || !("IntersectionObserver" in window)) { if (lite) svg.pauseAnimations(); return; }
+      new IntersectionObserver(function (e) { if (e[0].isIntersecting) svg.unpauseAnimations(); else svg.pauseAnimations(); }).observe(svg);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();

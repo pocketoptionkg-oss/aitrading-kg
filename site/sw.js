@@ -1,6 +1,6 @@
 /* AITRADING.KG — service worker: телефонго орнотуу (PWA), офлайн кабык жана билдирмелер.
    Маалымат (assets/data/*, биржа API) — ар дайым тармактан; калган файлдар — кэштен тез. */
-var VERSION = "aitrading-20261207a";
+var VERSION = "aitrading-20261208a";
 var PREFS = "aitrading-prefs";   // колдонуучунун тили (билдирменин тили үчүн) — жаңыртууда өчүрүлбөйт
 var SHELL = [
   "./", "index.html", "forecast.html", "trends.html", "news.html", "learn.html", "marketing.html", "analyzer.html", "register.html", "tools.html", "security.html", "traders.html",
@@ -30,12 +30,32 @@ self.addEventListener("fetch", function (e) {
   if (url.pathname.indexOf("/api/") === 0) return;                                       // ИИ-жардамчы ж.б. — сервер, кэш жок
   if (url.pathname.indexOf("/r/") === 0) return;                                         // өнөктөштүн шилтемеси — сервер эсептейт жана багыттайт
   if (/\.(mp4|webm|mov)$/i.test(url.pathname)) return;                                   // видео — бөлүктөп жүктөлөт, кэшке салынбайт
+  // 08.12 ылдамдык: версиясы бар файлдар (?v=…), шрифттер, vendor, сүрөттөр — кэштен дароо (үн жана Range — тармактан)
+  // (алардын мазмуну версия менен гана өзгөрөт), фондо жаңыртылат. Барактар (HTML) — тармак биринчи,
+  // бирок жай интернетте 4 секунддан кийин кэштеги көчүрмө көрсөтүлөт.
+  var stat = !e.request.headers.has("range") && !/\/assets\/audio\//.test(url.pathname) &&
+    (/[?&]v=/.test(url.search) || /\/assets\/(fonts|vendor|img)\//.test(url.pathname));
+  if (stat) {
+    e.respondWith(caches.open(VERSION).then(function (c) {
+      return c.match(e.request).then(function (hit) {
+        var net = fetch(e.request).then(function (r) { if (r && r.ok) c.put(e.request, r.clone()); return r; });
+        if (hit) { e.waitUntil(net.catch(function () {})); return hit; }
+        return net.catch(function () { return c.match(e.request, { ignoreSearch: true }); });
+      });
+    }));
+    return;
+  }
   // Тармак биринчи (жаңы версия тез жетсин), болбосо кэш
-  e.respondWith(fetch(e.request).then(function (r) {
+  var fromNet = fetch(e.request).then(function (r) {
     var copy = r.clone();
-    caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
+    if (r.ok) caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
     return r;
-  }).catch(function () { return caches.match(e.request, { ignoreSearch: true }).then(function (m) { return m || caches.match("index.html"); }); }));
+  });
+  var fromCache = function () { return caches.match(e.request, { ignoreSearch: true }).then(function (m) { return m || caches.match("index.html"); }); };
+  var slow = new Promise(function (res) { setTimeout(res, 4000); }).then(function () {
+    return caches.match(e.request, { ignoreSearch: true }).then(function (m) { return m || fromNet; });
+  });
+  e.respondWith(Promise.race([fromNet.catch(fromCache), slow]));
 });
 
 /* Билдирмени басканда — сайтты ачуу (тышкы шилтеме болсо — жаңы терезеде) */

@@ -25,7 +25,17 @@
     this.cv.className = "aia-fx";
     host.appendChild(this.cv);
     this.ctx = this.cv.getContext("2d");
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    // 08.12 ылдамдык: телефондо (сенсор/тар экран/аз кыймыл/алсыз түзмөк) — «жеңил» режим:
+    // пикселдер аз (DPR ≤ 1.5) жана canvas'тын shadowBlur жаркыроосу жок (ал телефондо эң кымбат).
+    var mq = function (q) { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
+    this.lite = mq("(pointer: coarse)") || mq("(max-width: 767.98px)") || mq("(prefers-reduced-motion: reduce)") ||
+      (navigator.deviceMemory && navigator.deviceMemory <= 4) || !!(navigator.connection && navigator.connection.saveData);
+    this.dpr = Math.min(this.lite ? 1.5 : 2, window.devicePixelRatio || 1);
+    if (this.lite) {
+      try { Object.defineProperty(this.ctx, "shadowBlur", { get: function () { return 0; }, set: function () {}, configurable: true }); } catch (e) { /* эски браузер */ }
+    }
+    this.idleGap = this.lite ? 125 : 40;     // тынч турганда кадр аралыгы, мс (8 / 25 кадр/с)
+    this.lastDraw = 0;
     this.w = 0; this.h = 0;
     this.pos = { x: 60, y: -60 };
     this.target = { x: 60, y: -60 };
@@ -49,11 +59,22 @@
     if ("ResizeObserver" in window) new ResizeObserver(function () { self.resize(); }).observe(host);
     this.last = performance.now();
     this.visible = true;
-    if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { self.visible = e[0].isIntersecting; }).observe(host);
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { self.visible = e[0].isIntersecting; self.kick(); }).observe(host);
     this.lastFrame = 0;
-    requestAnimationFrame(function f(now) { self.lastFrame = performance.now(); self.frame(now); requestAnimationFrame(f); });
+    // 08.12 ылдамдык: кадр циклы экранда көрүнгөндө гана иштейт; тынч турганда — сейрек (idleGap).
+    // Мурда rAF токтобой айланып, паук көрүнбөсө да баракты ар бир кадрда кайра эсептетчү.
+    this.rafOn = false;
+    var loop = function (now) { self.rafOn = false; self.lastFrame = performance.now(); self.frame(now); self.kick(); };
+    this.kick = function () {
+      if (self.rafOn || !self.visible || document.hidden) return;
+      self.rafOn = true;
+      if (self.busyNow()) requestAnimationFrame(loop);
+      else setTimeout(function () { requestAnimationFrame(loop); }, self.idleGap);
+    };
+    document.addEventListener("visibilitychange", function () { self.kick(); });
+    this.kick();
     // запас: rAF токтоп калса (фондогу вкладка, кадрлар сейрек) — логика баары бир алга жылат
-    setInterval(function () { if (performance.now() - self.lastFrame > 120) self.frame(performance.now()); }, 60);
+    setInterval(function () { if (performance.now() - self.lastFrame > 300) self.frame(performance.now()); self.kick(); }, 100);
   }
 
   Spider.prototype.resize = function () {
@@ -112,8 +133,19 @@
     this.last = Math.max(this.last, now);
     if (!this.visible) return;
     this.update(dt, now);
+    if (document.hidden) return;                       // фондо: логика алга жылат, чийүү жок
+    // Тынч турганда (жылбайт, жип жок, сүйлөбөйт) — сейрек чийебиз: процессор жана батарея үчүн
+    if (!this.busyNow() && now - this.lastDraw < this.idleGap - 30) return;
+    this.lastDraw = now;
     this.draw(now);
     if (this.onFrame) this.onFrame(this.pos.x, this.pos.y);
+  };
+  Spider.prototype.busyNow = function () {
+    if (this.talking || this.anchor || this.threads.length) return true;
+    if (Math.hypot(this.target.x - this.pos.x, this.target.y - this.pos.y) > 1.5) return true;
+    for (var i = 0; i < this.legs.length; i++) if (this.legs[i].t < 1) return true;
+    var t0 = this.trail[0];
+    return !!(t0 && Math.abs(t0.x - this.pos.x) + Math.abs(t0.y - this.pos.y) > 0.5);
   };
 
   Spider.prototype.update = function (dt, now) {
