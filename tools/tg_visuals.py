@@ -63,10 +63,9 @@ def money(v):
 
 
 L = {
-    "ru": {"badge": "ДАННЫЕ", "bish": "Бишкек", "risk": "<i>⚠️ Это данные, а не совет покупать или продавать.</i>",
-           "simple": "💬 Простыми словами: "},
-    "kg": {"badge": "МААЛЫМАТ", "bish": "Бишкек", "risk": "<i>⚠️ Бул — маалымат, сатып ал же сат деген кеңеш эмес.</i>",
-           "simple": "💬 Жөнөкөй сөз менен: "},
+    # Автор 09.12: жаңылык/маалымат посттордон эскертүү сабы алынды (сигналдарда калат).
+    "ru": {"badge": "ДАННЫЕ", "bish": "Бишкек", "risk": "", "simple": "💬 Простыми словами: "},
+    "kg": {"badge": "МААЛЫМАТ", "bish": "Бишкек", "risk": "", "simple": "💬 Жөнөкөй сөз менен: "},
 }
 
 
@@ -317,7 +316,9 @@ CARDS = {"btc": card_btc, "fng": card_fng, "longshort": card_longshort, "stable"
 
 
 def card(kind):
-    return CARDS[kind]()
+    c = CARDS[kind]()
+    c["text"] = {l: t.rstrip() for l, t in c["text"].items()}
+    return c
 
 
 def main():
