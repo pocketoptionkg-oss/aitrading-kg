@@ -334,6 +334,8 @@ DIGEST_TASK = """{rules}
 Каждый пункт: 1 предложение (максимум 2), конкретно «кто — что сделал — сколько», начинай с главного субъекта.
 Можно 1 эмодзи в конце пункта, если уместно (⚠️ 💸 🚀 📉). Без маркера в начале — маркер добавит система.
 lead_kg / lead_ru — 1–2 коротких предложения о настроении рынка за период (без чисел, если их нет в материалах).
+image_prompt — на английском, сцена для обложки по ГЛАВНОМУ событию периода (конкретные предметы, место, действие;
+без текста, цифр, логотипов, реальных лиц). Каждый раз новый образ, не шаблон «бык и медведь» и не «графики на экране».
 Верни JSON.
 
 Сейчас: {now} (Бишкек).
@@ -365,9 +367,9 @@ URGENT_TASK = """{rules}
 {fix}"""
 
 DIGEST_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["lead_kg", "lead_ru", "items"],
+    "type": "object", "additionalProperties": False, "required": ["lead_kg", "lead_ru", "items", "image_prompt"],
     "properties": {
-        "lead_kg": {"type": "string"}, "lead_ru": {"type": "string"},
+        "lead_kg": {"type": "string"}, "lead_ru": {"type": "string"}, "image_prompt": {"type": "string"},
         "items": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["kg", "ru"],
                                              "properties": {"kg": {"type": "string"}, "ru": {"type": "string"}}}},
     },
@@ -464,11 +466,15 @@ def make_digest(kind="evening", hours=12, kv=None, log=print):
         return None
     r = rates(kv)
     out = {"n": len(items), "cands": len(cands)}
+    out["image_prompt"] = j.get("image_prompt") or ""
     for l, head in (("kg", h_kg), ("ru", h_ru)):
         keep = len(items)
+        out["title_" + l] = head.rstrip(":")
+        out["cap_" + l] = safe_html(j["lead_" + l].strip())            # сүрөттүн астындагы кыска жазуу
         while True:
             body = "\n\n".join("🔶 " + safe_html(it[l].strip()) for it in items[:keep])
-            out[l] = "%s\n\n<b>%s</b>\n\n%s\n\n%s\n\n%s" % (safe_html(j["lead_" + l].strip()), head, body, rates_block(r, l), RISK[l])
+            out["body_" + l] = "<b>%s</b>\n\n%s\n\n%s" % (head, body, rates_block(r, l))
+            out[l] = "%s\n\n%s" % (out["cap_" + l], out["body_" + l])   # автор 09.12: эскертүү сабы жок
             if tg_len(out[l]) <= TG_MAX or keep <= 3:
                 break
             keep -= 1                                  # өтө узун — акыркы пунктту алып салабыз (Codex 09.12)
@@ -533,6 +539,21 @@ def urgent_images(u):
             "ru": AN.cover(raw, u["title_ru"], "ru", when, badge="СРОЧНО", **kw)}
 
 
+def digest_images(d):
+    """Дайджесттин мукабасы: ChatGPT сүрөтү (ар жолу башка стиль) + «ДАЙДЖЕСТ» белгиси. → {kg, ru} же None."""
+    if not d.get("image_prompt"):
+        return None
+    try:
+        raw = AN.gen_image(d["image_prompt"])
+    except Exception as e:  # noqa: BLE001
+        print("! дайджест сүрөтү: %s" % str(e)[:150])
+        return None
+    when = dt.datetime.now(BISHKEK).strftime("%d.%m.%Y")
+    kw = {"badge_bg": (255, 176, 32), "badge_fg": (20, 14, 0)}
+    return {"kg": AN.cover(raw, d["title_kg"], "kg", when, badge="ДАЙДЖЕСТ", **kw),
+            "ru": AN.cover(raw, d["title_ru"], "ru", when, badge="ДАЙДЖЕСТ", **kw)}
+
+
 # ======================================================================
 #  4. Боттогу «столчо» (tg_bot.App ичинде, tg_content.ContentDesk'тей)
 # ======================================================================
@@ -590,6 +611,37 @@ class DigestDesk:
             return {"preview": True}
         ch = self.news.to_channel(texts[self.lang_ch()], img=img)
         n = self.news.to_users(lambda l: texts.get(l) or texts["kg"], img=img, silent=True)
+        return {"channel": bool(ch), "users": n}
+
+    def send_digest(self, d, imgs=None, admin_only=None):
+        """Дайджест: мукаба-сүрөт + кыска жазуу (lead), анан дароо толук тизме. Сүрөт жок болсо — бир текст.
+        Колдонуучуга экөө тең катары менен жөнөтүлөт (бирин бүт базага, анан экинчисин эмес)."""
+        import tg_news as N                      # ботто мурунтан жүктөлгөн; CLI үчүн бул жерде гана
+        if not imgs or any(N.cap_len(d["cap_" + l]) > 1000 for l in ("kg", "ru")):
+            return self.broadcast(d, None, admin_only=admin_only)
+        img = lambda l: imgs.get(self.lang_ch() if l == "both" else l)  # noqa: E731
+        if admin_only:
+            for l in ("ru", "kg"):
+                self.news.send_pic(admin_only, d["cap_" + l], None, img=img, lang=l, silent=True)
+                self.app.send(admin_only, d["body_" + l], silent=True)
+            return {"preview": True}
+        l = self.lang_ch()
+        ch = self.news.to_channel(d["cap_" + l], img=img, cap=d["cap_" + l])
+        if ch:
+            self.news.to_channel(d["body_" + l])
+        n, fids = 0, {}
+        kb = N.add_exch(None)
+        for u in self.db.q("SELECT * FROM users WHERE status<>'blocked' AND COALESCE(news,1)=1"):
+            ul = u.get("lang") if u.get("lang") in ("kg", "ru") else "kg"
+            try:
+                if self.news.send_pic(u["id"], d["cap_" + ul], None, img=img, lang=ul, fids=fids, silent=True):
+                    if self.app.send(u["id"], d["body_" + ul], kb, silent=True):   # тизме жеткенде гана эсептейбиз (Codex)
+                        n += 1
+                    else:
+                        print("! дайджест %s: тизме жеткен жок" % u["id"])
+            except Exception as e:  # noqa: BLE001
+                print("! дайджест %s: %s" % (u["id"], str(e)[:80]))
+            time.sleep(0.08)
         return {"channel": bool(ch), "users": n}
 
     # ---------- 📊 маалымат карточкасы (күнүнө бир, айланма: btc → fng → longshort → stable) ----------
@@ -705,7 +757,7 @@ class DigestDesk:
                         data_kind = b[2] if b else None
                     else:
                         d = self.build_digest(kind)
-                        payload = (d, None) if d else None
+                        payload = (d, digest_images(d)) if d else None     # сүрөт чыкпаса — текст гана
                 except Exception as e:  # noqa: BLE001
                     print("! %s даярдалган жок: %s" % (kind, self.app.tg.redact(e)))
                 if not payload:
@@ -722,7 +774,7 @@ class DigestDesk:
                     self.db.kv_set("dg_data_i", VIS.KINDS.index(data_kind) + 1)
                 else:
                     self.db.kv_set("dg_last_t", int(time.time()))
-                res = self.broadcast(*payload)
+                res = self.broadcast(*payload) if kind == "data" else self.send_digest(*payload)
                 self.state = "✓ %s %s: жөнөтүлдү" % (time.strftime("%H:%M"), kind)
                 return res
         if self.urgent_on and has_ai():
@@ -749,13 +801,15 @@ class DigestDesk:
             try:
                 d = fn()
                 if d:
-                    self.broadcast(d, admin_only=aid)
+                    self.send_digest(d, digest_images(d), admin_only=aid)
                 else:
                     self.app.send(aid, "— %s: материал аз" % name)
             except Exception as e:  # noqa: BLE001
                 self.app.send(aid, "! %s: %s" % (name, html.escape(str(e)[:200])))
         try:
-            if not self.do_data(admin_only=aid):
+            pi = int(self.db.kv("dg_prev_i") or 0)               # превью ар жолу башка карточка (графиктин түрү)
+            self.db.kv_set("dg_prev_i", pi + 1)
+            if not self.do_data(admin_only=aid, kind=VIS.KINDS[pi % len(VIS.KINDS)]):
                 self.app.send(aid, "— 📊 маалымат карточкасы: булактар жооп берген жок")
         except Exception as e:  # noqa: BLE001
             self.app.send(aid, "! карточка: %s" % html.escape(str(e)[:200]))
