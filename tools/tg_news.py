@@ -219,7 +219,41 @@ def news_block(x, l, cut=None):
     summ = x.get("sum_" + k) or ""
     if cut is not None and len(summ) > cut:
         summ = (summ[:cut].rsplit(" ", 1)[0] + "…") if cut > 0 else ""
-    return "%s%s" % (E(title), ("\n" + E(summ)) if summ else "")
+    url = x.get("url") or ""
+    # Автор 09.12: «Толук окуу» баскычынын ордуна — аталыштын өзү шилтеме
+    head = ('<a href="%s">%s</a>' % (html.escape(url, quote=True), E(title))) if url.startswith("https://") else E(title)
+    return "%s%s" % (head, ("\n" + E(summ)) if summ else "")
+
+
+# Посттун аягы (автор 09.12): AITRADING.KG шилтемеси, анан «текшерилген биржалар» + BingX/BinoDex баскычтары.
+# Бонус/промокод сандары жазылбайт — автор так шарттарды бергенде гана кошулат (ойдон чыгарылбайт).
+SITE_LINE = {"kg": ["🌐 Бардык жаңылыктар жана ИИ-анализ — {a}", "📊 Рынок, сигналдар жана календарь — {a}",
+                    "🕷 ИИ-паук рынокту талдайт — {a}"],
+             "ru": ["🌐 Все новости и ИИ-анализ — {a}", "📊 Рынок, сигналы и календарь — {a}",
+                    "🕷 ИИ-паук анализирует рынок — {a}"]}
+EXCH_LINE = {"kg": ["✅ Текшерилген биржаларда гана сооданы жүргүзүңүз 👇", "🔐 Ишенимдүү биржалар — төмөнкү баскычтар 👇",
+                    "💼 Соода кылгыңыз келсе — текшерилген биржаларды тандаңыз 👇",
+                    "🛡 Акчаңызды текшерилген биржаларга гана ишениңиз 👇"],
+             "ru": ["✅ Торгуйте только на проверенных биржах 👇", "🔐 Надёжные биржи — кнопки ниже 👇",
+                    "💼 Хотите торговать — выбирайте проверенные биржи 👇",
+                    "🛡 Доверяйте деньги только проверенным биржам 👇"]}
+
+
+def promo_foot(x, l, both=False):
+    """Ар бир постто башкача сап (аталыштан эсептелет — бир посттун KG/RU варианттары бирдей)."""
+    import tg_signals as S
+    seed = sum(ord(c) for c in (x.get("orig") or x.get("url") or ""))
+    a = '<a href="%s/news.html#feed">AITRADING.KG</a>' % html.escape(S.SITE_URL, quote=True)
+    site, exch = (SITE_BOTH, EXCH_BOTH) if both else (SITE_LINE[l], EXCH_LINE[l])
+    lines = [site[seed % len(site)].format(a=a)]
+    if exch_row():                                   # баскычтар жок болсо (TG_NEWS_EXCH=0) — «👇» деп жазбайбыз
+        lines.append(exch[seed % len(exch)])
+    return "\n".join(lines)
+
+
+SITE_BOTH = ["🌐 Бардык жаңылыктар · Все новости — {a}", "📊 Рынок жана сигналдар · Рынок и сигналы — {a}"]
+EXCH_BOTH = ["✅ Текшерилген биржалар · Проверенные биржи 👇", "🔐 Ишенимдүү биржалар · Надёжные биржи 👇",
+             "🛡 Текшерилген биржаларда гана · Только проверенные биржи 👇"]
 
 
 HOT_PRE = {"kg": "⚡ <b>ШАШЫЛЫШ:</b> ", "ru": "⚡ <b>СРОЧНО:</b> ", "both": "⚡ <b>ШАШЫЛЫШ · СРОЧНО:</b> "}
@@ -249,8 +283,8 @@ def news_msg(x, lang, both=False, cut=None):
         body = [(HOT_PRE["both"] if hot else "") + news_block(x, "ru", cut)]
     else:
         body = [(HOT_PRE[l] if hot else "") + news_block(x, l, cut)]
-    foot = " · ".join(s for s in (news_tag(x), "📰 " + E(x["src"])) if s)
-    return "\n".join(body + ["", foot])
+    # Автор 09.12: «$AAPL · 📰 Булак» сабы алынды → AITRADING.KG + «текшерилген биржалар 👇» (баскычтар — BingX/BinoDex)
+    return "\n".join(body + ["", promo_foot(x, l, both=both)])
 
 
 def fit_caption(make):
@@ -267,13 +301,13 @@ CAPTION = 1024
 
 def cap_len(text):
     """Telegram санаган узундук — HTML тегдерисиз."""
-    return len(html.unescape(re.sub(r"<[^>]+>", "", text or "")))
+    return len(html.unescape(re.sub(r"<[^>]+>", "", text or "")).encode("utf-16-le")) // 2   # Telegram UTF-16 менен санайт (Codex)
 
 
 def news_kb(x, lang, site, both=False):
-    l = "ru" if lang == "ru" else "kg"
-    read = "📖 Толук окуу · Читать" if both else ("📖 Читать полностью" if l == "ru" else "📖 Толук окуу")
-    return {"inline_keyboard": [[{"text": read, "url": x["url"]}, {"text": "📰 AITRADING.KG", "url": site + "/news.html#feed"}]]}
+    """Автор 09.12: «Толук окуу» жана «AITRADING.KG» баскычтары алынды (шилтемелер тексттин ичинде).
+    None → add_exch() BingX / BinoDex сабын гана кошот."""
+    return None
 
 
 _EXCH = {"t": 0, "row": None}
@@ -680,8 +714,8 @@ class NewsDesk:
         img = self.pics(lambda l: NP.news_card(x, l))         # адамдын сүрөтү же активдин графиги (Shark | AKULA стили)
         cap_both = fit_caption(lambda c: news_msg(x, "kg", both=True, cut=c))
         if admin_only:
-            self.send_pic(admin_only, news_msg(x, "kg", both=True), news_kb(x, "kg", site, both=True), preview=pic, img=img, cap=cap_both, lang="both")
-            self.send_pic(admin_only, news_msg(x, "ru"), news_kb(x, "ru", site), preview=pic, img=img,
+            self.send_pic(admin_only, news_msg(x, "kg", both=True), add_exch(news_kb(x, "kg", site, both=True)), preview=pic, img=img, cap=cap_both, lang="both")
+            self.send_pic(admin_only, news_msg(x, "ru"), add_exch(news_kb(x, "ru", site)), preview=pic, img=img,
                           cap=fit_caption(lambda c: news_msg(x, "ru", cut=c)), lang="ru")
             return {"preview": True}
         ch = self.to_channel(news_msg(x, "kg", both=True), kb=news_kb(x, "kg", site, both=True), preview=pic, img=img, cap=cap_both)
