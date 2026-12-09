@@ -635,8 +635,10 @@ class DigestDesk:
             ul = u.get("lang") if u.get("lang") in ("kg", "ru") else "kg"
             try:
                 if self.news.send_pic(u["id"], d["cap_" + ul], None, img=img, lang=ul, fids=fids, silent=True):
-                    self.app.send(u["id"], d["body_" + ul], kb, silent=True)
-                    n += 1
+                    if self.app.send(u["id"], d["body_" + ul], kb, silent=True):   # тизме жеткенде гана эсептейбиз (Codex)
+                        n += 1
+                    else:
+                        print("! дайджест %s: тизме жеткен жок" % u["id"])
             except Exception as e:  # noqa: BLE001
                 print("! дайджест %s: %s" % (u["id"], str(e)[:80]))
             time.sleep(0.08)
