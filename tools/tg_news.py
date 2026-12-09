@@ -301,7 +301,7 @@ CAPTION = 1024
 
 def cap_len(text):
     """Telegram санаган узундук — HTML тегдерисиз."""
-    return len(html.unescape(re.sub(r"<[^>]+>", "", text or "")))
+    return len(html.unescape(re.sub(r"<[^>]+>", "", text or "")).encode("utf-16-le")) // 2   # Telegram UTF-16 менен санайт (Codex)
 
 
 def news_kb(x, lang, site, both=False):

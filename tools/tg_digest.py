@@ -172,7 +172,7 @@ TG_MAX = 3900   # Telegram тексти ≤4096 белги (тегсиз); за�
 
 
 def tg_len(s):
-    return len(html.unescape(re.sub(r"<[^>]+>", "", s)))
+    return len(html.unescape(re.sub(r"<[^>]+>", "", s)).encode("utf-16-le")) // 2   # Telegram UTF-16 менен санайт (Codex)
 
 
 def _n(v, nd):
@@ -516,7 +516,7 @@ def make_urgent(c, log=print):
             URG_PRE[l], safe_html(re.sub(r"</?b>", "", j["headline_" + l].strip())), safe_html(j["body_" + l].strip()),
             URG_MEAN[l], safe_html(j["meaning_" + l].strip()))
         t += foot(l, j["headline_ru"])
-        if len(html.unescape(AN.visible(t))) > 1020:
+        if tg_len(t) > 1020:
             raise RuntimeError("срочный пост длиннее 1020 символов")
         out[l] = t
     return out
