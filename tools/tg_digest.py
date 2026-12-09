@@ -473,7 +473,7 @@ def make_digest(kind="evening", hours=12, kv=None, log=print):
         out["cap_" + l] = safe_html(j["lead_" + l].strip())            # сүрөттүн астындагы кыска жазуу
         while True:
             body = "\n\n".join("🔶 " + safe_html(it[l].strip()) for it in items[:keep])
-            out["body_" + l] = "<b>%s</b>\n\n%s\n\n%s" % (head, body, rates_block(r, l))
+            out["body_" + l] = "<b>%s</b>\n\n%s\n\n%s%s" % (head, body, rates_block(r, l), foot(l, head + now.strftime("%d%H")))
             out[l] = "%s\n\n%s" % (out["cap_" + l], out["body_" + l])   # автор 09.12: эскертүү сабы жок
             if tg_len(out[l]) <= TG_MAX or keep <= 3:
                 break
@@ -515,8 +515,9 @@ def make_urgent(c, log=print):
         t = "%s<b>%s</b>\n\n%s\n\n<blockquote>%s%s</blockquote>" % (
             URG_PRE[l], safe_html(re.sub(r"</?b>", "", j["headline_" + l].strip())), safe_html(j["body_" + l].strip()),
             URG_MEAN[l], safe_html(j["meaning_" + l].strip()))
-        if len(html.unescape(AN.visible(t))) > 1000:
-            raise RuntimeError("срочный пост длиннее 1000 символов")
+        t += foot(l, j["headline_ru"])
+        if len(html.unescape(AN.visible(t))) > 1020:
+            raise RuntimeError("срочный пост длиннее 1020 символов")
         out[l] = t
     return out
 
@@ -537,6 +538,16 @@ def urgent_images(u):
     kw = {"badge_bg": (255, 77, 79), "badge_fg": (255, 255, 255)}
     return {"kg": AN.cover(raw, u["title_kg"], "kg", when, badge="ШАШЫЛЫШ", **kw),
             "ru": AN.cover(raw, u["title_ru"], "ru", when, badge="СРОЧНО", **kw)}
+
+
+def foot(l, seed):
+    """Посттун аягы tg_news'тагыдай: AITRADING.KG шилтемеси + «текшерилген биржалар 👇» (баскычтар — BingX/BinoDex)."""
+    try:
+        import tg_news as N
+        return "\n\n" + N.promo_foot({"orig": seed}, l)
+    except Exception as e:  # noqa: BLE001
+        print("! foot: %s" % str(e)[:80])
+        return ""
 
 
 def digest_images(d):
@@ -651,7 +662,8 @@ class DigestDesk:
         for k in ([kind] if kind else VIS.KINDS[i:] + VIS.KINDS[:i]):
             try:
                 c = VIS.card(k)
-                return c["text"], c["png"], k
+                txt = {l: c["text"][l] + foot(l, k + dt.datetime.now(BISHKEK).strftime("%d")) for l in ("kg", "ru")}
+                return txt, c["png"], k
             except Exception as e:  # noqa: BLE001
                 print("! карточка %s: %s" % (k, str(e)[:100]))
         return None
