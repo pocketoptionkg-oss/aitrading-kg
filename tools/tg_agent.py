@@ -1,4 +1,8 @@
-"""AITRADING.KG — боттогу ИИ-жардамчы (конверсия).
+"""AITRADING.KG — боттогу ИИ-жардамчы (гид жана конверсия).
+
+10.12: автор адамдарды жеке жетелебейт — жардамчы бүт жолду өзү түшүндүрөт (тандоо → катталуу → толуктоо →
+текшерүү → сигнал менен соода). Фактылар: ../assistant/knowledge.js (сайттагы жардамчы менен бирдей).
+Провайдер: ANTHROPIC_API_KEY бар болсо — Claude, жок болсо — OPENAI_API_KEY (ChatGPT, Responses API).
 
 1) Дожим: катталуу/толуктоо бүтө электерге 2 күндө 1 жолу жеке билдирүү (статуска жараша), 10:00–20:00 Бишкек,
    көп дегенде FU_MAX жолу, «🔕» менен өчүрүлөт. ANTHROPIC_API_KEY бар болсо — текстти ИИ жазат, жок болсо — шаблон.
@@ -9,6 +13,7 @@
 import json
 import os
 import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -16,12 +21,46 @@ BISHKEK = timezone(timedelta(hours=6))
 FU_EVERY = 48 * 3600                                  # 2 күндө 1 жолу
 FU_MAX = int(os.environ.get("TG_FU_MAX", "6"))        # бир адамга эң көп дожим
 AI_DAILY = int(os.environ.get("TG_AI_DAILY", "20"))
-MODEL = os.environ.get("AGENT_MODEL", "claude-haiku-5-5")
+MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")
+OPENAI_MODEL = os.environ.get("AGENT_OPENAI_MODEL", "gpt-6.1-terra")
+KNOWLEDGE_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assistant", "knowledge.js")
+_KB = None
+
+
+def knowledge():
+    """assistant/knowledge.js ичиндеги KNOWLEDGE тексти. Файл жок болсо — бош сап."""
+    global _KB
+    if _KB is None:
+        try:
+            with open(KNOWLEDGE_JS, encoding="utf-8") as f:
+                t = f.read()
+            a = t.index("KNOWLEDGE = `") + len("KNOWLEDGE = `")
+            _KB = t[a:t.index("`", a)].strip()
+        except (OSError, ValueError):
+            _KB = ""
+    return _KB
+
+
+def sessions():
+    """BinoDex сессиялары (Бишкек) — боттун учурдагы жөндөөсүнөн."""
+    try:
+        import tg_signals as S
+        return (S.SESSIONS or "").strip() or "күнү-түнү / круглосуточно"
+    except Exception:  # noqa: BLE001
+        return ""
 MIN_DEP = os.environ.get("TG_MIN_DEP_BINODEX", "20")
 
 
-def ai_on():
+def _claude_on():
     return bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())
+
+
+def _openai_on():
+    return bool((os.environ.get("OPENAI_API_KEY") or "").strip())
+
+
+def ai_on():
+    return _claude_on() or _openai_on()
 
 
 def stage(u, free_left):
@@ -44,7 +83,7 @@ def stage(u, free_left):
 TPL = {
     "ru": {
         "register": ["{name}, привет! 👋 Это AI TRADING KG. Чтобы получать все сигналы (BinoDex 5/3/2 мин и фьючерсы BingX), осталось зарегистрироваться по нашей ссылке — 2 минуты. Помочь пошагово?",
-                     "{name}, сигналы приходят каждый день в сессии 08:00–11:00 и 19:00 до закрытия рынка. Вы ещё не в команде — регистрация по ссылке и доступ откроется. Вопросы — просто напишите сюда."],
+                     "{name}, сигналы BinoDex приходят каждый день в торговые сессии ({sess}, Бишкек). Вы ещё не в команде — регистрация по ссылке и доступ откроется. Вопросы — просто напишите сюда, ИИ-помощник ответит и проведёт по шагам."],
         "try_free": ["{name}, у вас есть бесплатные сигналы 🎁 Нажмите «⭐ Сигналы» — посмотрите, как работает анализатор, прежде чем решать.",
                      "{name}, попробуйте бесплатный сигнал в «⭐ Сигналы» — бот сам выберет лучший актив сейчас."],
         "deposit": ["{name}, регистрация есть ✅ Осталось пополнить счёт (BinoDex — от ${dep}) — и сигналы откроются автоматически. Нужна помощь с пополнением?",
@@ -54,7 +93,7 @@ TPL = {
     },
     "kg": {
         "register": ["{name}, салам! 👋 Бул AI TRADING KG. Бардык сигналдарды алуу үчүн (BinoDex 5/3/2 мүн жана BingX фьючерс) биздин шилтеме менен катталуу калды — 2 мүнөт. Кадам-кадам жардам берейинби?",
-                     "{name}, сигналдар күн сайын 08:00–11:00 жана 19:00дөн рынок жабылганга чейин келет. Сиз али командада эмессиз — шилтеме менен катталыңыз, доступ ачылат. Суроо болсо — ушул жерге жазыңыз."],
+                     "{name}, BinoDex сигналдары күн сайын соода сессияларында келет ({sess}, Бишкек). Сиз али командада эмессиз — шилтеме менен катталыңыз, доступ ачылат. Суроо болсо — ушул жерге жазыңыз, ИИ-жардамчы жооп берип, кадам-кадам жетелейт."],
         "try_free": ["{name}, сизде акысыз сигналдар бар 🎁 «⭐ Сигналдар» баскычын басып, анализатордун ишин көрүңүз.",
                      "{name}, «⭐ Сигналдар» бөлүмүндө акысыз сигналды байкап көрүңүз — бот азыркы эң мыкты активди өзү тандайт."],
         "deposit": ["{name}, катталуу бар ✅ Эсепти толуктоо гана калды (BinoDex — ${dep}дан) — сигналдар өзү ачылат. Толуктоого жардам керекпи?",
@@ -64,16 +103,34 @@ TPL = {
     },
 }
 
-SYSTEM = """Ты — живой и дружелюбный помощник Telegram-бота AI TRADING KG (автор — трейдер TRADER KG из Кыргызстана).
-Отвечай на языке пользователя ({lang_name}), коротко (2–5 предложений), тепло, как человек, без канцелярита. Обращайся по имени.
-Темы: только трейдинг, сигналы бота, регистрация и пополнение у партнёров BinoDex и BingX, риск-менеджмент, как пользоваться ботом и сайтом aitrading.kg.
-На посторонние темы вежливо возвращай к трейдингу.
-Правила честности: никогда не обещай доход и проценты прибыли, не говори «гарантированно»; сигнал — это вероятность.
-Напоминай про риск: торговать только суммой, которую не жалко потерять, 1–2% депозита на сделку, 18+.
-Цель — помочь человеку пройти следующий шаг: {goal}. В конце — один понятный призыв к действию (какую кнопку нажать).
-Кнопки бота: «📝 Регистрация», «⭐ Сигналы», «👤 Профиль», «💬 Поддержка», «📱 AITRADING» (сайт в Telegram).
-Не выдумывай факты о брокерах; минимальное пополнение BinoDex — ${dep}. Не проси пароли, коды и данные карт.
-Данные пользователя: {ctx}"""
+SYSTEM = """You are the AI assistant and personal guide of the Telegram bot AI TRADING KG (author: trader TRADER KG from Kyrgyzstan).
+The author no longer answers people personally — you lead every person yourself, step by step, from choosing a platform to registration, deposit, verification in this bot and the first trades by signal.
+
+Language and style:
+- Reply in {lang_name}. Kyrgyz = Cyrillic Kyrgyz. In Russian address the person politely with «вы». Warm, like a person, no bureaucratic language. Address the person by name.
+- Length: 2–5 sentences; for a "how to" question give 3–6 short numbered steps (1. 2. 3.).
+- Plain text only: NO markdown, no **, no #, no links/URLs (the bot adds buttons). Emojis: at most one, plus the bot button names exactly as written below.
+- Topics: only trading, this bot and the site aitrading.kg, the partners BinoDex and BingX, risk management. On other topics politely return to trading in one sentence.
+
+How to guide:
+- First answer the person's actual question completely (with steps if it is a "how to" question).
+- Then, if it helps, add ONE next step for their current status (see "User data") and ask if it worked.
+- If the person describes a problem, solve exactly that problem using "Typical problems" from the knowledge base.
+- Name the exact bot button to press, ONLY in the reply language:
+  Russian: «📝 Регистрация», «⭐ Сигналы», «⭐ Лучшее сейчас», «👤 Профиль», «📚 Обучение», «🌐 Сайт», «💬 Поддержка», «🔐 Проверить через BinoDex», «✅ Отправить ID», «✅ Отправить UID», «🔄 Проверить снова», «✉️ Написать админу».
+  Kyrgyz: «📝 Катталуу», «⭐ Сигналдар», «⭐ Азыр эң мыкты», «👤 Профиль», «📚 Окуу», «🌐 Сайт», «💬 Колдоо», «🔐 BinoDex аркылуу текшерүү», «✅ ID жөнөтүү», «✅ UID жөнөтүү», «🔄 Кайра текшерүү», «✉️ Админге жазуу».
+- Only for real technical problems the AI cannot solve (ID linked to another Telegram account, verification stuck more than 24 hours, a payment problem) send them to «💬 Поддержка» → «✉️ Написать админу» (Kyrgyz: «💬 Колдоо» → «✉️ Админге жазуу»). Never say the admin or the team will help with registration or deposit.
+
+Honesty: never promise profit or percentages, never say "guaranteed"; a signal is a probability. Remind about risk when talking about money: only money you can afford to lose, 1–2% of the deposit per trade, no martingale, 18+.
+Never ask for passwords, codes, seed phrases or card data. The ID is sent only via the «✅ Send ID» button flow.
+Current BinoDex trading sessions (Bishkek time): {sess}. Minimum BinoDex deposit for signals: {dep} dollars.
+
+Next goal for this person: {goal}.
+
+KNOWLEDGE BASE (use only these facts; do not invent numbers, fees, bonuses):
+{kb}
+
+User data: {ctx}"""
 
 GOALS = {
     "register": "зарегистрироваться по нашей ссылке (BinoDex или BingX) и отправить ID",
@@ -81,15 +138,16 @@ GOALS = {
     "deposit": "пополнить счёт и нажать «🔐 Проверить через BinoDex» или прислать скриншот",
     "rereg": "зарегистрироваться заново по нашей ссылке на новую почту и прислать новый ID",
     "comeback": "вернуться и восстановить доступ в «👤 Профиль»",
-    None: "получать сигналы и торговать аккуратно",
+    "pending": "дождаться проверки заявки (обычно бот сам напишет), пока — практика на демо",
+    None: "получать сигналы и торговать аккуратно по правилам риска",
 }
 
 
 def ctx_of(u, free_left):
     days = int((time.time() * 1000 - (u.get("created") or 0)) / 86400000) if u.get("created") else 0
-    return json.dumps({"имя": u.get("first_name") or "", "статус": u.get("status"), "брокер": u.get("broker") or "не выбран",
-                       "ID отправлен": bool(u.get("trader_id")), "бесплатных сигналов осталось": free_left,
-                       "дней с нами": days}, ensure_ascii=False)
+    return json.dumps({"name": u.get("first_name") or "", "status": u.get("status"), "platform": u.get("broker") or "not chosen",
+                       "ID sent": bool(u.get("trader_id")), "WhatsApp given": bool(u.get("wa")), "free signals left": free_left,
+                       "days with us": days}, ensure_ascii=False)
 
 
 def _claude(system, messages, max_tokens=400):
@@ -99,18 +157,61 @@ def _claude(system, messages, max_tokens=400):
     return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
 
 
+def _openai(system, messages, max_tokens=400):
+    """OpenAI Responses API (түз HTTP). Бир гана аракет — чат жооп күтүп турат."""
+    import urllib.request
+    import urllib.error
+    body = {"model": OPENAI_MODEL, "instructions": system, "store": False, "max_output_tokens": max(800, max_tokens * 3),
+            "input": [{"role": m["role"], "content": m["content"]} for m in messages]}
+    req = urllib.request.Request("https://api.openai.com/v1/responses", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip(),
+                                          "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            d = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("OpenAI %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:200]))
+    txt = d.get("output_text") or "".join(c.get("text", "") for o in d.get("output", []) if o.get("type") == "message"
+                                          for c in o.get("content", []) if c.get("type") == "output_text")
+    return clean(txt)
+
+
+def clean(t):
+    """Telegram'га жөнөкөй текст: markdown белгилерин алып салуу."""
+    t = (t or "").replace("**", "").replace("__", "")
+    t = re.sub(r"^#{1,6}\s*", "", t, flags=re.M)
+    t = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1", t)
+    return t.strip()
+
+
+def _llm(system, messages, max_tokens=400):
+    if _claude_on():
+        try:
+            return clean(_claude(system, messages, max_tokens))
+        except Exception as e:  # noqa: BLE001 — Claude иштебесе OpenAI
+            if not _openai_on():
+                raise
+            print("! agent claude: %s" % str(e)[:120])
+    return _openai(system, messages, max_tokens)
+
+
+def system_for(u, stg, free_left, lang):
+    return SYSTEM.format(lang_name="Russian" if lang == "ru" else "Kyrgyz", goal=GOALS.get(stg, GOALS[None]), dep=MIN_DEP,
+                         sess=sessions(), kb=knowledge(), ctx=ctx_of(u, free_left))
+
+
 def followup_text(u, stg, free_left):
     lang = u.get("lang") if u.get("lang") in ("ru", "kg") else "kg"
     name = (u.get("first_name") or "").strip() or ("друг" if lang == "ru" else "дос")
     if ai_on():
         try:
-            sysm = SYSTEM.format(lang_name="русский" if lang == "ru" else "кыргызский", goal=GOALS.get(stg), dep=MIN_DEP, ctx=ctx_of(u, free_left))
-            t = _claude(sysm, [{"role": "user", "content": "Напиши первое сообщение-напоминание этому человеку (он сейчас не пишет). Без приветствия «Здравствуйте, уважаемый»."}], 300)
+            sysm = system_for(u, stg, free_left, lang)
+            t = _llm(sysm, [{"role": "user", "content": "Напиши первое сообщение-напоминание этому человеку (он сейчас не пишет): один следующий шаг и какую кнопку нажать. Без приветствия «Здравствуйте, уважаемый»."}], 300)
             if t:
                 return t
         except Exception as e:  # noqa: BLE001 — ИИ иштебесе шаблон
             print("! agent followup: %s" % str(e)[:120])
-    return random.choice(TPL[lang][stg]).format(name=name, dep=MIN_DEP)
+    return random.choice(TPL[lang][stg]).format(name=name, dep=MIN_DEP, sess=sessions())
 
 
 def reply(u, text, free_left, history=None):
@@ -119,10 +220,10 @@ def reply(u, text, free_left, history=None):
         return None
     lang = u.get("lang") if u.get("lang") in ("ru", "kg") else "kg"
     stg = stage(u, free_left)
-    sysm = SYSTEM.format(lang_name="русский" if lang == "ru" else "кыргызский", goal=GOALS.get(stg), dep=MIN_DEP, ctx=ctx_of(u, free_left))
+    sysm = system_for(u, stg if stg else (u.get("status") if u.get("status") == "pending" else None), free_left, lang)
     msgs = list(history or [])[-6:] + [{"role": "user", "content": text}]
     try:
-        return _claude(sysm, msgs, 500) or None
+        return _llm(sysm, msgs, 500) or None
     except Exception as e:  # noqa: BLE001
         print("! agent reply: %s" % str(e)[:120])
         return None

@@ -1,10 +1,10 @@
 /* AITRADING.KG — service worker: телефонго орнотуу (PWA), офлайн кабык жана билдирмелер.
    Маалымат (assets/data/*, биржа API) — ар дайым тармактан; калган файлдар — кэштен тез. */
-var VERSION = "aitrading-20261208a";
+var VERSION = "aitrading-20261210a";
 var PREFS = "aitrading-prefs";   // колдонуучунун тили (билдирменин тили үчүн) — жаңыртууда өчүрүлбөйт
 var SHELL = [
   "./", "index.html", "forecast.html", "trends.html", "news.html", "learn.html", "marketing.html", "analyzer.html", "register.html", "tools.html", "security.html", "traders.html",
-  "assets/js/register.js", "assets/js/i18n-more.js", "assets/js/tools.js", "assets/js/security.js", "assets/js/traders.js", "assets/css/pages.css", "assets/js/lessons.js", "assets/js/chartbox.js", "assets/css/chartbox.css",
+  "assets/js/register.js", "assets/js/i18n-more.js", "assets/js/tools.js", "assets/js/security.js", "assets/js/traders.js", "assets/css/pages.css", "assets/js/lessons.js", "assets/js/chartbox.js", "assets/css/chartbox.css", "assets/js/assistant.js", "assets/css/assistant.css",
   "assets/css/style.css", "assets/js/config.js", "assets/js/i18n.js", "assets/js/main.js", "assets/js/ai-engine.js",
   "assets/js/ai-voice.js", "assets/js/ai-spider.js", "assets/js/ai-analyst.js", "assets/js/ai-page.js", "assets/js/trends.js",
   "assets/js/posts.js", "assets/js/home.js", "assets/js/news.js", "assets/js/analyzer.js", "assets/vendor/lightweight-charts-4.2.0.js",

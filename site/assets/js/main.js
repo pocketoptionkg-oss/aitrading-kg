@@ -907,6 +907,7 @@
     initChartLinks();
     initAccessGate();
     initPanels();
+    initAssistant();
     initAlerts();
   }
 
@@ -920,7 +921,17 @@
   }
 
 
+  /* Бурчтагы ИИ-жардамчы (assets/js/assistant.js → /api/assistant) — бардык беттерде */
+  function initAssistant() {
+    if (window.ATAssist || document.querySelector('script[src*="assets/js/assistant.js"]')) return;
+    var s = document.createElement("script");
+    s.src = vq("assets/js/assistant.js");
+    s.async = true;
+    document.body.appendChild(s);
+  }
+
   window.AT = {
+    vq: vq,
     t: t,
     lang: function () { return lang; },
     onLang: function (fn) { listeners.push(fn); },

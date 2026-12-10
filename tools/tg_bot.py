@@ -150,6 +150,7 @@ TX = {
                    "ID'ңизди ботко жөнөтөсүз → бот текшерет.\n"
                    "🤝 Биз бул брокерлердин өнөктөшүбүз: сиз биздин шилтеме менен катталсаңыз, брокер бизге партнёрдук сыйакы төлөйт.\n"
                    "⏳ Ботко {days} күн кирбесеңиз, доступ токтотулат (кайра ачуу — бир баскыч).\n\n"
+                   "🤖 Суроо болсо — жөн эле ушул чатка жазыңыз: ИИ-жардамчы жооп берип, катталуудан биринчи соодага чейин кадам-кадам жетелейт.\n\n"
                    "18+ · Соода тобокелдиктүү · Киреше кепилденбейт\n\nТөмөнкү менюдан бөлүмдү тандаңыз 👇",
         "menu_hint": "Менюдан бөлүмдү тандаңыз 👇",
         "lang_set": "Тил: кыргызча ✓",
@@ -268,6 +269,7 @@ TX = {
                    "присылаете боту свой ID → бот проверяет.\n"
                    "🤝 Мы партнёры этих брокеров: если вы регистрируетесь по нашей ссылке, брокер платит нам партнёрское вознаграждение.\n"
                    "⏳ Если {days} дней не заходить в бота, доступ приостанавливается (вернуть — одна кнопка).\n\n"
+                   "🤖 Есть вопрос — просто напишите в этот чат: ИИ-помощник ответит и проведёт шаг за шагом от регистрации до первой сделки.\n\n"
                    "18+ · Торговля рискованна · Доход не гарантирован\n\nВыберите раздел в меню ниже 👇",
         "menu_hint": "Выберите раздел в меню 👇",
         "lang_set": "Язык: русский ✓",
@@ -403,7 +405,7 @@ TX_GATE = {
                     "1. Биздин шилтеме менен брокерде катталыңыз\n2. Эсепти толуктаңыз (милдеттүү)\n3. ID'ңизди ушул ботко жибериңиз — текшерилгенден кийин доступ ачылат 👇",
         "btn_site_sig": "🌐 Сайтта ачуу (сигналдар)",
         "ask_wa": "📱 Катталуудан мурун <b>WhatsApp номериңизди</b> жазыңыз (мисалы +996 700 123 456).\n"
-                  "Команда катталуу жана толуктоо боюнча жардам берет. Почта жана сырсөз керек эмес.",
+                  "Катталуу жана толуктоо боюнча ар бир кадамды ушул ботто ИИ-жардамчы түшүндүрөт. Почта жана сырсөз керек эмес.",
         "bad_wa": "Номер туура эмес. Толук жазыңыз, мисалы +996 700 123 456.",
         "wa_ok": "✓ Рахмат! Номер сакталды. Эми брокерди тандаңыз:",
     },
@@ -418,13 +420,20 @@ TX_GATE = {
                     "1. Зарегистрируйтесь у брокера по нашей ссылке\n2. Пополните счёт (обязательно)\n3. Отправьте ID в этот бот — после проверки доступ откроется 👇",
         "btn_site_sig": "🌐 Открыть на сайте (сигналы)",
         "ask_wa": "📱 Перед регистрацией напишите <b>номер WhatsApp</b> (например +996 700 123 456).\n"
-                  "Команда поможет с регистрацией и пополнением. Почта и пароль не нужны.",
+                  "Каждый шаг регистрации и пополнения в этом боте объяснит ИИ-помощник. Почта и пароль не нужны.",
         "bad_wa": "Неверный номер. Введите полностью, например +996 700 123 456.",
         "wa_ok": "✓ Спасибо! Номер сохранён. Теперь выберите брокера:",
     },
 }
 for _l, _d in TX_GATE.items():
     TX[_l].update(_d)
+# 10.12: «💬 Колдоо» — алгач ИИ-жардамчы (автор жеке жетелебейт); чыныгы техникалык көйгөй — «✉️ Админге жазуу»
+TX["kg"].update({"support_ai": "🤖 <b>ИИ-жардамчы</b>\nСуроону жазыңыз — дароо жооп берем: катталуу, толуктоо, ID жөнөтүү, сигнал менен соода, сайт жана бот.\n\n"
+                               "Скриншот же техникалык көйгөй (ID башка аккаунтка байланган, текшерүү 24 сааттан ашык созулду) болсо — «✉️ Админге жазуу».",
+                 "btn_admin": "✉️ Админге жазуу"})
+TX["ru"].update({"support_ai": "🤖 <b>ИИ-помощник</b>\nНапишите вопрос — отвечу сразу: регистрация, пополнение, отправка ID, сделки по сигналу, сайт и бот.\n\n"
+                               "Если нужен скриншот или техническая проблема (ID привязан к другому аккаунту, проверка дольше 24 часов) — «✉️ Написать админу».",
+                 "btn_admin": "✉️ Написать админу"})
 TX_CH = {
     "kg": {"btn_channel": "🔐 Жабык каналга кирүү", "ch_invite": "🔐 <b>{b} жабык каналы</b> сиз үчүн ачык.\nШилтеме жеке жана бир жолку (24 саат). Аны эч кимге бербеңиз.",
            "ch_none": "Жабык канал азырынча даярдалып жатат — сигналдар ушул чатка келет."},
@@ -1057,7 +1066,7 @@ class App:
                 return r
         return self.send(uid, T(u, "menu_hint"), self.menu_kb(u))
 
-    def ai_answer(self, u, text):
+    def ai_answer(self, u, text, support=False):
         uid = u["id"]
         dk = "ai:%d:%s" % (uid, S.datetime.now(S.BISHKEK).strftime("%Y%m%d"))
         n = int(self.db.kv(dk) or 0)
@@ -1074,7 +1083,11 @@ class App:
             return None
         self.db.kv_set(dk, n + 1)
         self.db.kv_set(hk, json.dumps((hist + [{"role": "user", "content": text[:800]}, {"role": "assistant", "content": r[:1500]}])[-8:], ensure_ascii=False))
-        return self.api("sendMessage", {"chat_id": uid, "text": r[:4000], "reply_markup": self.menu_kb(u)}, chat=uid)
+        rows = (self.agent_kb(u, AG.stage(u, self.free_left(u))) or {}).get("inline_keyboard") or []
+        if support:
+            rows = rows + [[{"text": T(u, "btn_admin"), "callback_data": "sup:admin"}]]
+        kb = {"inline_keyboard": rows} if rows else self.menu_kb(u)
+        return self.api("sendMessage", {"chat_id": uid, "text": r[:4000], "reply_markup": kb}, chat=uid)
 
     def open(self, u, act, mid=None):
         uid = u["id"]
@@ -1103,6 +1116,9 @@ class App:
         if act == "channel":
             return self.send(uid, T(u, "open_ch"), {"inline_keyboard": [[{"text": T(u, "btn_open_ch"), "url": OPEN_CHANNEL}]]})
         if act == "support":
+            if AG is not None and AG.ai_on():
+                self.db.upd(uid, step="ask_ai")
+                return self.send(uid, T(u, "support_ai"), ik([[(T(u, "btn_admin"), "sup:admin")]]))
             self.db.upd(uid, step="support")
             return self.send(uid, T(u, "support"))
         if act == "admin" and self.is_admin(uid):
@@ -1183,6 +1199,13 @@ class App:
                 return self.send(uid, T(u, "ask_proof"), ik([[(T(u, "btn_skip"), "skipproof")]]))
             self.db.upd(uid, step=None)
             return self.to_review(u, m["message_id"])
+        if step == "ask_ai":
+            self.db.upd(uid, step=None)
+            if text and not (m.get("photo") or m.get("document")):
+                r = self.ai_answer(u, text, support=True)
+                if r:
+                    return r
+            step = "support"                              # ИИ жок/лимит/сүрөт — мурдагыдай админге
         if step == "support":
             self.db.upd(uid, step=None)
             for a in self.admins:
@@ -1384,6 +1407,9 @@ class App:
             if u.get("verified_at"):                          # мурда админ ырастаган — кайра кирүү жетиштүү
                 return self.activate(u, "кайра кирди")
             return self.verify(u)
+        if data == "sup:admin":
+            self.db.upd(uid, step="support")
+            return self.send(uid, T(u, "support"))
         if data == "fu:off":                              # эски билдирүүлөрдөгү «Эскертпе» баскычы — эч нерсе өчүрбөйт
             return None
         if data == "skipproof":
