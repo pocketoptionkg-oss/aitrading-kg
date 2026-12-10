@@ -1,6 +1,6 @@
 /* AITRADING.KG — service worker: телефонго орнотуу (PWA), офлайн кабык жана билдирмелер.
    Маалымат (assets/data/*, биржа API) — ар дайым тармактан; калган файлдар — кэштен тез. */
-var VERSION = "aitrading-20261210a";
+var VERSION = "aitrading-20261210b";
 var PREFS = "aitrading-prefs";   // колдонуучунун тили (билдирменин тили үчүн) — жаңыртууда өчүрүлбөйт
 var SHELL = [
   "./", "index.html", "forecast.html", "trends.html", "news.html", "learn.html", "marketing.html", "analyzer.html", "register.html", "tools.html", "security.html", "traders.html",

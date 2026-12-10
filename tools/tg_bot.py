@@ -128,8 +128,8 @@ def video_for(key, lang):
 #  Тексттер (KG / RU)
 # ======================================================================
 MENU = {
-    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "💬 Колдоо", "🌍 Тил / Язык"], ["📢 Ачык канал"]],
-    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "💬 Поддержка", "🌍 Тил / Язык"], ["📢 Открытый канал"]],
+    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "🤖 Жардам", "🌍 Тил / Язык"], ["📢 Ачык канал"]],
+    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "🤖 Помощь", "🌍 Тил / Язык"], ["📢 Открытый канал"]],
 }
 OPEN_CHANNEL = (os.environ.get("TG_OPEN_CHANNEL") or "https://t.me/+Hz_BkT5n_BJmZWUy").strip()   # автордун ачык Telegram-каналы (05.12)
 ADMIN_BTN = "🛠 ADMIN PANEL"
@@ -138,6 +138,7 @@ for _lang, rows in MENU.items():
     for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang", "channel"], [b for r in rows for b in r]):
         ACTIONS[_txt] = _act
 ACTIONS[ADMIN_BTN] = "admin"
+ACTIONS["💬 Колдоо"] = ACTIONS["💬 Поддержка"] = "support"   # эски клавиатуралар (10.12 чейин)
 CMDS = {"/start": "start", "/signals": "signals", "/register": "register", "/learn": "learn", "/profile": "profile",
         "/help": "support", "/lang": "lang", "/admin": "admin", "/find": "find", "/partner": "partner"}
 
@@ -196,7 +197,7 @@ TX = {
         "ask_id_binodex": "BinoDex <b>ID</b>'ңизди жазыңыз.",
         "bad_id": "Бул ID'ге окшобойт. {hint}",
         "hint_bingx": "BingX UID — 5–15 сан, профилде жазылган.", "hint_binodex": "ID — 3–32 белги (тамга/сан).",
-        "id_taken": "Бул ID башка Telegram аккаунтка байланган. Ката болсо — «💬 Колдоо» аркылуу жазыңыз.",
+        "id_taken": "Бул ID башка Telegram аккаунтка байланган. Ката болсо — «🤖 Жардам» аркылуу жазыңыз.",
         "checking": "⏳ Текшерип жатам…",
         "not_invited": "❌ Бул UID биздин шилтеме аркылуу катталган эмес (BingX ушинтип жооп берди).\n"
                        "Бул аккаунт башка партнёрго байланган.\n👉 <b>ЖАҢЫ почта менен</b> биздин шилтеме аркылуу жаңы аккаунт ачып, жаңы UID'ни жөнөтүңүз.",
@@ -209,7 +210,7 @@ TX = {
         "activated": "✅ <b>Доступ ачылды!</b>\n⭐ Сигналдар ушул чатка келет. Ар бир сигнал — ыктымалдык, кепилдик эмес.\n"
                      "Адегенде кичине суммалар менен текшериңиз. Сигналдарды өчүрүү: «⭐ Сигналдар» → 🔕.",
         "rejected": "❌ Заявка ырасталган жок: бул ID биздин командада табылган жок — балким, аккаунт башка партнёр аркылуу ачылган.\n"
-                    "👉 <b>ЖАҢЫ почта менен</b> төмөнкү шилтеме аркылуу кайра катталыңыз, толуктаңыз жана жаңы ID'ни жөнөтүңүз.\nСуроо болсо — «💬 Колдоо».",
+                    "👉 <b>ЖАҢЫ почта менен</b> төмөнкү шилтеме аркылуу кайра катталыңыз, толуктаңыз жана жаңы ID'ни жөнөтүңүз.\nСуроо болсо — «🤖 Жардам».",
         "btn_recheck": "🔄 Кайра текшерүү",
         # Сигналдар
         "sig_locked": "⭐ <b>Сигналдар</b>\n\nСигналдар брокерде биздин шилтеме менен катталып, эсепти толуктагандан кийин ачылат.\n"
@@ -314,7 +315,7 @@ TX = {
         "ask_id_binodex": "Напишите свой <b>ID</b> BinoDex.",
         "bad_id": "Это не похоже на ID. {hint}",
         "hint_bingx": "UID BingX — 5–15 цифр, указан в профиле.", "hint_binodex": "ID — 3–32 символа (буквы/цифры).",
-        "id_taken": "Этот ID уже привязан к другому аккаунту Telegram. Если это ошибка — напишите в «💬 Поддержка».",
+        "id_taken": "Этот ID уже привязан к другому аккаунту Telegram. Если это ошибка — напишите в «🤖 Помощь».",
         "checking": "⏳ Проверяю…",
         "not_invited": "❌ Этот UID зарегистрирован не по нашей ссылке (так ответил BingX).\n"
                        "Этот аккаунт привязан к другому партнёру.\n👉 Откройте новый аккаунт по нашей ссылке <b>на НОВУЮ почту</b> и пришлите новый UID.",
@@ -327,7 +328,7 @@ TX = {
         "activated": "✅ <b>Доступ открыт!</b>\n⭐ Сигналы будут приходить в этот чат. Каждый сигнал — вероятность, а не гарантия.\n"
                      "Начните с небольших сумм. Выключить сигналы: «⭐ Сигналы» → 🔕.",
         "rejected": "❌ Заявка не подтверждена: этот ID не найден в нашей команде — возможно, аккаунт открыт через другого партнёра.\n"
-                    "👉 Зарегистрируйтесь заново по ссылке ниже <b>на НОВУЮ почту</b>, пополните счёт и пришлите новый ID.\nВопросы — «💬 Поддержка».",
+                    "👉 Зарегистрируйтесь заново по ссылке ниже <b>на НОВУЮ почту</b>, пополните счёт и пришлите новый ID.\nВопросы — «🤖 Помощь».",
         "btn_recheck": "🔄 Проверить снова",
         "sig_locked": "⭐ <b>Сигналы</b>\n\nСигналы открываются после регистрации у брокера по нашей ссылке и пополнения счёта.\n"
                       "Шаги: «📝 Регистрация».",
@@ -427,13 +428,38 @@ TX_GATE = {
 }
 for _l, _d in TX_GATE.items():
     TX[_l].update(_d)
-# 10.12: «💬 Колдоо» — алгач ИИ-жардамчы (автор жеке жетелебейт); чыныгы техникалык көйгөй — «✉️ Админге жазуу»
+# 10.12: «🤖 Жардам» — алгач ИИ-жардамчы (автор жеке жетелебейт); чыныгы техникалык көйгөй — «✉️ Админге жазуу»
 TX["kg"].update({"support_ai": "🤖 <b>ИИ-жардамчы</b>\nСуроону жазыңыз — дароо жооп берем: катталуу, толуктоо, ID жөнөтүү, сигнал менен соода, сайт жана бот.\n\n"
                                "Скриншот же техникалык көйгөй (ID башка аккаунтка байланган, текшерүү 24 сааттан ашык созулду) болсо — «✉️ Админге жазуу».",
                  "btn_admin": "✉️ Админге жазуу"})
 TX["ru"].update({"support_ai": "🤖 <b>ИИ-помощник</b>\nНапишите вопрос — отвечу сразу: регистрация, пополнение, отправка ID, сделки по сигналу, сайт и бот.\n\n"
                                "Если нужен скриншот или техническая проблема (ID привязан к другому аккаунту, проверка дольше 24 часов) — «✉️ Написать админу».",
                  "btn_admin": "✉️ Написать админу"})
+# 10.12: «🤖 Жардам» панели — сүрөт + жеке жол (✅/👉) + даяр суроолор (ИИ дароо жооп берет)
+TX["kg"].update({"help_head": "🤖 <b>ИИ-жардамчы · AI TRADING KG</b>\n{name}, мен ар бир кадамда жанындамын — акысыз жана каалаган убакта 🤝",
+                 "help_path": "<b>Сиздин жол:</b>", "help_active": "✅ Сиз командадасыз! Сигналдар, тобокел жана соода боюнча сураңыз.",
+                 "help_steps": ["Биздин шилтеме менен катталуу", "Эсепти толуктоо", "Боттон текшерүү", "Сигналдар жана соода"],
+                 "help_foot": "👇 Суроону тандаңыз же өзүңүз жазыңыз — дароо жооп берем.\n<i>Скриншот же техникалык көйгөй — «✉️ Админге жазуу».</i>",
+                 "help_more": "❓ Дагы суроо"})
+TX["ru"].update({"help_head": "🤖 <b>ИИ-помощник · AI TRADING KG</b>\n{name}, я рядом на каждом шаге — бесплатно и в любое время 🤝",
+                 "help_path": "<b>Ваш путь:</b>", "help_active": "✅ Вы в команде! Спрашивайте про сигналы, риск и сделки.",
+                 "help_steps": ["Регистрация по нашей ссылке", "Пополнение счёта", "Проверка в боте", "Сигналы и сделки"],
+                 "help_foot": "👇 Выберите вопрос или напишите свой — отвечу сразу.\n<i>Скриншот или техническая проблема — «✉️ Написать админу».</i>",
+                 "help_more": "❓ Ещё вопрос"})
+HELP_Q = {   # (баскыч, ИИге кетүүчү толук суроо)
+    "kg": [("🚀 Эмнеден баштайм?", "Мен жаңыдан баштайм. Эмнеден баштайм? Бүт жолду кадам-кадам айтып бериңиз."),
+           ("📝 Кантип катталам?", "Сиздин шилтеме менен кантип катталам?"),
+           ("💳 Кантип толуктайм?", "Эсепти кантип толуктайм?"),
+           ("✅ Катталдым — эми эмне?", "Катталдым — эми эмне кылам?"),
+           ("📈 Сигнал менен кантип соода кылам?", "Сигнал менен кантип соода кылам?"),
+           ("⚖️ BingX же BinoDex?", "BingX же BinoDex — кайсынысын тандайм?")],
+    "ru": [("🚀 С чего начать?", "Я новичок. С чего начать? Расскажите весь путь по шагам."),
+           ("📝 Как зарегистрироваться?", "Как зарегистрироваться по вашей ссылке?"),
+           ("💳 Как пополнить?", "Как пополнить счёт?"),
+           ("✅ Зарегистрировался — что дальше?", "Я зарегистрировался — что делать дальше?"),
+           ("📈 Как торговать по сигналу?", "Как торговать по сигналу?"),
+           ("⚖️ BingX или BinoDex?", "BingX или BinoDex — что выбрать?")],
+}
 TX_CH = {
     "kg": {"btn_channel": "🔐 Жабык каналга кирүү", "ch_invite": "🔐 <b>{b} жабык каналы</b> сиз үчүн ачык.\nШилтеме жеке жана бир жолку (24 саат). Аны эч кимге бербеңиз.",
            "ch_none": "Жабык канал азырынча даярдалып жатат — сигналдар ушул чатка келет."},
@@ -837,7 +863,8 @@ class App:
         img = self._cards.get(key)
         if img is None and CARDS is not None:
             try:
-                img = CARDS.card_access(lang) if kind == "access" else CARDS.card_free_end(lang, FREE_SIGNALS)
+                img = (CARDS.card_access(lang) if kind == "access" else CARDS.card_help(lang) if kind == "help"
+                       else CARDS.card_free_end(lang, FREE_SIGNALS))
             except Exception as e:  # noqa: BLE001
                 print("! card %s: %s" % (kind, e))
                 img = None
@@ -1066,7 +1093,7 @@ class App:
                 return r
         return self.send(uid, T(u, "menu_hint"), self.menu_kb(u))
 
-    def ai_answer(self, u, text, support=False):
+    def ai_answer(self, u, text, support=False, head=""):
         uid = u["id"]
         dk = "ai:%d:%s" % (uid, S.datetime.now(S.BISHKEK).strftime("%Y%m%d"))
         n = int(self.db.kv(dk) or 0)
@@ -1084,10 +1111,38 @@ class App:
         self.db.kv_set(dk, n + 1)
         self.db.kv_set(hk, json.dumps((hist + [{"role": "user", "content": text[:800]}, {"role": "assistant", "content": r[:1500]}])[-8:], ensure_ascii=False))
         rows = (self.agent_kb(u, AG.stage(u, self.free_left(u))) or {}).get("inline_keyboard") or []
+        rows = [r for r in rows if not any(b.get("callback_data") == "menu:support" for b in r)]   # ИИ менен сүйлөшүп жатат
         if support:
-            rows = rows + [[{"text": T(u, "btn_admin"), "callback_data": "sup:admin"}]]
+            rows = rows + [[{"text": T(u, "help_more"), "callback_data": "menu:support"}, {"text": T(u, "btn_admin"), "callback_data": "sup:admin"}]]
         kb = {"inline_keyboard": rows} if rows else self.menu_kb(u)
-        return self.api("sendMessage", {"chat_id": uid, "text": r[:4000], "reply_markup": kb}, chat=uid)
+        return self.api("sendMessage", {"chat_id": uid, "text": (head + r)[:4000], "reply_markup": kb}, chat=uid)
+
+    def help_name(self, u):
+        n = (u.get("first_name") or "").strip()
+        if n:
+            return E(n)
+        if u.get("username"):
+            return "@" + E(u["username"])
+        return "Дос" if (u.get("lang") or "kg") == "kg" else "Друг"
+
+    def help_panel(self, u):
+        """«🤖 Жардам»: сүрөт + жеке жол (✅ бүттү / 👉 азыр / ▫️ кийин) + даяр суроолор. Эркин текст да ИИге кетет."""
+        uid, lang = u["id"], (u.get("lang") if u.get("lang") in ("ru", "kg") else "kg")
+        self.db.upd(uid, step="ask_ai")
+        st = u.get("status")
+        done = [bool(u.get("trader_id")) or st in ("wait_dep", "pending", "active", "suspended"),
+                st in ("pending", "active", "suspended"), st in ("active", "suspended") or bool(u.get("verified_at")), st == "active"]
+        lines, cur = [], False
+        for ok, name in zip(done, T(u, "help_steps")):
+            mark = "✅" if ok else ("▫️" if cur else "👉")
+            cur = cur or not ok
+            lines.append("%s %s" % (mark, ("<b>%s</b>" % name) if mark == "👉" else name))
+        body = T(u, "help_active") if st == "active" else T(u, "help_path") + "\n" + "\n".join(lines)
+        cap = T(u, "help_head", name=self.help_name(u)) + "\n\n" + body + "\n\n" + T(u, "help_foot")
+        q = HELP_Q[lang]
+        rows = [[(q[0][0], "aiq:0")], [(q[1][0], "aiq:1"), (q[2][0], "aiq:2")], [(q[3][0], "aiq:3")], [(q[4][0], "aiq:4")],
+                [(q[5][0], "aiq:5")], [(T(u, "btn_admin"), "sup:admin")]]
+        return self.send_card(uid, "help", lang, cap, ik(rows))
 
     def open(self, u, act, mid=None):
         uid = u["id"]
@@ -1117,8 +1172,7 @@ class App:
             return self.send(uid, T(u, "open_ch"), {"inline_keyboard": [[{"text": T(u, "btn_open_ch"), "url": OPEN_CHANNEL}]]})
         if act == "support":
             if AG is not None and AG.ai_on():
-                self.db.upd(uid, step="ask_ai")
-                return self.send(uid, T(u, "support_ai"), ik([[(T(u, "btn_admin"), "sup:admin")]]))
+                return self.help_panel(u)
             self.db.upd(uid, step="support")
             return self.send(uid, T(u, "support"))
         if act == "admin" and self.is_admin(uid):
@@ -1409,6 +1463,18 @@ class App:
             return self.verify(u)
         if data == "sup:admin":
             self.db.upd(uid, step="support")
+            return self.send(uid, T(u, "support"))
+        if data.startswith("aiq:") and AG is not None and AG.ai_on():
+            q = HELP_Q.get(u.get("lang") if u.get("lang") in ("ru", "kg") else "kg")
+            i = int(data[4:]) if data[4:].isdigit() else -1
+            if not 0 <= i < len(q):
+                return None
+            label, full = q[i]
+            self.db.upd(uid, step="ask_ai")
+            r = self.ai_answer(u, full, support=True, head="❓ %s\n\n" % label)
+            if r:
+                return r
+            self.db.upd(uid, step="support")                  # ИИ лимити/катасы — админге
             return self.send(uid, T(u, "support"))
         if data == "fu:off":                              # эски билдирүүлөрдөгү «Эскертпе» баскычы — эч нерсе өчүрбөйт
             return None
@@ -2191,6 +2257,7 @@ class App:
             rows.append([("👤 Профиль", "menu:profile")])
         elif stg == "comeback":
             rows.append([("👤 Профиль", "menu:profile")])
+        rows.append([("🤖 Задать вопрос помощнику" if ru else "🤖 Жардамчыга суроо берүү", "menu:support")])
         return ik(rows)                                   # «Эскертпе» баскычы жок — эскертмелерди өчүрүү каралган эмес
 
     def loop_agent(self):
@@ -2260,8 +2327,8 @@ class App:
             time.sleep(1800)
 
     def set_commands(self):
-        for lang, desc in (("kg", ["Баштоо", "⭐ Сигналдар", "📝 Брокерде катталуу", "📚 Окуу", "👤 Профиль", "💬 Колдоо", "🌍 Тил", "🤝 Өнөктөштүк (60%)"]),
-                           ("ru", ["Старт", "⭐ Сигналы", "📝 Регистрация у брокера", "📚 Обучение", "👤 Профиль", "💬 Поддержка", "🌍 Язык", "🤝 Партнёрка (60%)"])):
+        for lang, desc in (("kg", ["Баштоо", "⭐ Сигналдар", "📝 Брокерде катталуу", "📚 Окуу", "👤 Профиль", "🤖 Жардам", "🌍 Тил", "🤝 Өнөктөштүк (60%)"]),
+                           ("ru", ["Старт", "⭐ Сигналы", "📝 Регистрация у брокера", "📚 Обучение", "👤 Профиль", "🤖 Помощь", "🌍 Язык", "🤝 Партнёрка (60%)"])):
             cmds = [{"command": c, "description": d} for c, d in zip(["start", "signals", "register", "learn", "profile", "help", "lang", "partner"], desc)]
             p = {"commands": cmds}
             if lang == "ru":

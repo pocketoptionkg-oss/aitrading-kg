@@ -30,6 +30,8 @@ TXT = {
         "win": "ПЛЮС", "loss": "МИНУС", "tie": "НӨЛ", "res_sub": "Сигналдын жыйынтыгы",
         "chg": "Баанын өзгөрүшү", "dur": "Мөөнөт", "min": "мүн", "h1": "1 саат",
         "stats": "Боттун статистикасы (акыркы {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Боттун статистикасы: плюс {w} · минус {l}",
+        "help_t": "ИИ-ЖАРДАМЧЫ", "help_s": "Ар бир кадамда жардам берем — акысыз, 24/7",
+        "help_l": ["Биздин шилтеме менен катталуу", "Эсепти толуктоо", "Боттон текшерүү — доступ ачылат", "Сигналдар жана биринчи соодалар"],
         "acc_t": "ДОСТУП АЧЫЛДЫ", "acc_s": "Сиз AITRADING.KG командасындасыз",
         "acc_l": ["Сигналдар ушул чатка келет", "Сайттагы сигналдар — «Сайтта ачуу» баскычы", "Ар бир сигналдан кийин — плюс же минус жыйынтыгы"],
         "free_t": "АКЫСЫЗ СИГНАЛДАР БҮТТҮ", "free_s": "Бардык сигналдарды алуу үчүн:",
@@ -42,6 +44,8 @@ TXT = {
         "win": "ПЛЮС", "loss": "МИНУС", "tie": "НОЛЬ", "res_sub": "Итог сигнала",
         "chg": "Изменение цены", "dur": "Срок", "min": "мин", "h1": "1 час",
         "stats": "Статистика бота (последние {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Статистика бота: плюс {w} · минус {l}",
+        "help_t": "ИИ-ПОМОЩНИК", "help_s": "Помогу на каждом шаге — бесплатно, 24/7",
+        "help_l": ["Регистрация по нашей ссылке", "Пополнение счёта", "Проверка в боте — доступ откроется", "Сигналы и первые сделки"],
         "acc_t": "ДОСТУП ОТКРЫТ", "acc_s": "Вы в команде AITRADING.KG",
         "acc_l": ["Сигналы будут приходить в этот чат", "Сигналы на сайте — кнопка «Открыть на сайте»", "После каждого сигнала — итог: плюс или минус"],
         "free_t": "БЕСПЛАТНЫЕ СИГНАЛЫ ЗАКОНЧИЛИСЬ", "free_s": "Чтобы получать все сигналы:",
@@ -402,6 +406,12 @@ def card_access(lang="kg"):
     return _list_card(L["acc_t"], L["acc_s"], L["acc_l"], C["mint"], lang, False)
 
 
+def card_help(lang="kg"):
+    """«🤖 Помощь» панели: ИИ-жардамчынын жолу (4 кадам)."""
+    L = TXT.get(lang, TXT["kg"])
+    return _list_card(L["help_t"], L["help_s"], L["help_l"], C["blue"], lang, True)
+
+
 def card_free_end(lang="kg", m=2):
     L = TXT.get(lang, TXT["kg"])
     return _list_card(L["free_t"] + " (%d/%d)" % (m, m), L["free_s"], L["free_l"], C["yellow"], lang, True)
@@ -454,7 +464,7 @@ def _demo(out):
     os.makedirs(out, exist_ok=True)
     for name, data in (("signal_kg", card_signal(sg, cs, "kg")), ("signal_ru", card_signal(dict(sg, dir=-1, p=0.38, mkt="bingx", name="BTC/USDT", entry=61234.5), [dict(c, open=c["open"] * 55800, close=c["close"] * 55800, high=c["high"] * 55800, low=c["low"] * 55800) for c in cs], "ru")),
                        ("result_win", card_result(sg, hist, "kg")), ("result_loss", card_result(dict(sg, res=0, exit=sg["entry"] - 0.0003), hist, "ru")),
-                       ("access", card_access("kg")), ("free_end", card_free_end("ru"))):
+                       ("access", card_access("kg")), ("free_end", card_free_end("ru")), ("help_kg", card_help("kg")), ("help_ru", card_help("ru"))):
         with open(os.path.join(out, name + ".png"), "wb") as f:
             f.write(data)
         print(name, len(data) // 1024, "KB")
