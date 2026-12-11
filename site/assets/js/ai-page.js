@@ -1,6 +1,6 @@
 /* ИИ-анализ бети: «ИИ-аналитик» / «TradingView Pro» табдары.
    Pro ошол эле активди TradingView графигинде көрсөтөт; 06.12: Pro'до өзүнчө актив тандоо (валюта, крипта, акциялар,
-   металл/индекстер) + TradingView'дун өз издөөсү. Ылдыйкы «Катталуу» блогу тандалган брокерге жараша (BingX / BinoDex). */
+   металл/индекстер) + TradingView'дун өз издөөсү. Ылдыйкы «Катталуу» блогу тандалган брокерге жараша (BingX / Forex). */
 (function () {
   "use strict";
   if (!window.AT) return;
@@ -11,14 +11,14 @@
     "pro.search": "Башка актив — TradingView'дун издөөсү графиктин өзүндө (актив атын басыңыз)",
     "fc.cta_t": "Талдоону демо же кичине сумма менен текшериңиз",
     "fc.cta_p": "Анализаторго көрүнгөн бардык активдер BingX'те бар. Шашпаңыз: адегенде үйрөнүү, андан кийин реалдуу акча.",
-    "fc.cta_t_bdx": "BinoDex'те адегенде демо-эсепте машыгыңыз",
-    "fc.cta_p_bdx": "Валюта жуптары боюнча сигналдар — BinoDex'те. Демо-эсеп акысыз: адегенде машыгып, андан кийин гана реалдуу акча."
+    "fc.cta_t_bdx": "Forex: адегенде демо-эсепте машыгыңыз",
+    "fc.cta_p_bdx": "Валюта жуптары (Forex) боюнча сигналдар — ыктымалдык, кепилдик эмес. Адегенде демодо машыгып, андан кийин гана реалдуу акча."
   });
   Object.assign(D.ru, {
     "pro.fx": "Валюты", "pro.crypto": "Крипта", "pro.stocks": "Акции", "pro.macro": "Металлы · индексы",
     "pro.search": "Другой актив — поиск TradingView прямо в графике (нажмите на название актива)",
-    "fc.cta_t_bdx": "На BinoDex сначала потренируйтесь на демо-счёте",
-    "fc.cta_p_bdx": "Сигналы по валютным парам — на BinoDex. Демо-счёт бесплатный: сначала тренировка, потом реальные деньги."
+    "fc.cta_t_bdx": "Forex: сначала потренируйтесь на демо-счёте",
+    "fc.cta_p_bdx": "Сигналы по валютным парам (Forex) — вероятность, а не гарантия. Сначала тренировка на демо, потом реальные деньги."
   });
 
   var base = "BTC", proOpen = false, bx = null, proSym = null, proCat = null;
@@ -27,7 +27,7 @@
   if (aiEl) base = (aiEl.getAttribute("data-symbol") || "BTC").toUpperCase();
   var qs = new URLSearchParams(location.search);
   if (qs.get("s")) base = qs.get("s").toUpperCase();
-  else if (qs.get("m") === "binodex") base = "FX_EURUSD";
+  else if (qs.get("m") === "binodex" || qs.get("m") === "forex") base = "FX_EURUSD";
   var bxP = fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (j) { bx = j; return j; }).catch(function () { return null; });
 
   /* ---------- Ылдыйкы «Катталуу» блогу: брокер активге жараша ---------- */
@@ -43,14 +43,16 @@
     var fx = base.indexOf("FX_") === 0, box = document.querySelector(".final-cta");
     if (!box) return;
     var a = box.querySelector("a[data-ref]"), h = box.querySelector("h2"), p = box.querySelector("p[data-i18n^='fc.cta_p']"), how = box.querySelector('a[href^="learn.html"]');
-    if (a) {
-      a.setAttribute("data-ref", fx ? "binodex" : "bingx");
+    if (a && fx) { a.hidden = true; }   // 11.12: Forex үчүн брокер шилтемеси жок
+    else if (a) {
+      a.hidden = false;
+      a.setAttribute("data-ref", "bingx");
       a.classList.toggle("btn-mint", fx); a.classList.toggle("btn-blue", !fx);
       put(a.querySelector("span"), fx ? "cta.reg_binodex" : "cta.reg_bingx");
     }
     if (h) put(h, fx ? "fc.cta_t_bdx" : "fc.cta_t");
     if (p) put(p, fx ? "fc.cta_p_bdx" : "fc.cta_p");
-    if (how) how.setAttribute("href", fx ? "learn.html#binodex" : "learn.html#bingx");
+    if (how) how.setAttribute("href", fx ? "learn.html#rules" : "learn.html#bingx");
     AT.applyRefLinks();
   }
 

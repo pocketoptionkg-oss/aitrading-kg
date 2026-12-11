@@ -2,7 +2,7 @@
  "id": "./",
  "name": "AITRADING.KG — ИИ-анализ жана сигналдар",
  "short_name": "AITRADING",
- "description": "ИИ-анализ: BingX активдери жана BinoDex валюта жуптары. Ыктымалдык баа — кепилдик эмес.",
+ "description": "ИИ-анализ: BingX активдери жана Forex валюта жуптары. Ыктымалдык баа — кепилдик эмес.",
  "start_url": "./forecast.html?src=app",
  "scope": "./",
  "display": "standalone",
@@ -26,9 +26,9 @@
  ],
  "shortcuts": [
   {
-   "name": "BinoDex сигналдары",
+   "name": "Forex сигналдары",
    "short_name": "Сигналдар",
-   "url": "./forecast.html?m=binodex&src=app",
+   "url": "./forecast.html?m=forex&src=app",
    "icons": [{ "src": "assets/img/icon-192.png", "sizes": "192x192" }]
   },
   {

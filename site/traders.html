@@ -15,13 +15,13 @@
   <meta property="og:site_name" content="AITRADING.KG">
   <meta property="og:title" content="Трейдерлердин пикири — AITRADING.KG">
   <meta property="og:image" content="https://aitrading.kg/assets/img/og-image.jpg">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261210b">
-  <link rel="stylesheet" href="assets/css/pages.css?v=20261210b">
-  <script src="assets/js/config.js?v=20261210b" defer></script>
-  <script src="assets/js/i18n.js?v=20261210b" defer></script>
-  <script src="assets/js/i18n-more.js?v=20261210b" defer></script>
-  <script src="assets/js/main.js?v=20261210b" defer></script>
-  <script src="assets/js/traders.js?v=20261210b" defer></script>
+  <link rel="stylesheet" href="assets/css/style.css?v=20261211a">
+  <link rel="stylesheet" href="assets/css/pages.css?v=20261211a">
+  <script src="assets/js/config.js?v=20261211a" defer></script>
+  <script src="assets/js/i18n.js?v=20261211a" defer></script>
+  <script src="assets/js/i18n-more.js?v=20261211a" defer></script>
+  <script src="assets/js/main.js?v=20261211a" defer></script>
+  <script src="assets/js/traders.js?v=20261211a" defer></script>
 </head>
 <body data-page="traders">
   <div data-site-header></div>
@@ -33,7 +33,6 @@
       <p data-i18n="trd.lead">Биздин коомчулуктагы трейдерлердин чыныгы посттору жана пикирлери. Купуялык үчүн ник кыскартылат. Өз пикириңизди AITRADING рамкасы менен жасап, соцтармакта бөлүшүңүз.</p>
       <div class="hero-badges">
         <a class="btn btn-mint btn-sm" href="#frame"><span data-i18n="tr.go_frame">🖼 Рамка жасоо</span></a>
-        <a class="btn btn-ghost btn-sm" href="#send"><span data-i18n="tr.go_send">Пикир жөнөтүү</span></a>
       </div>
     </div>
 
@@ -47,7 +46,6 @@
           <div class="tr-filter" role="group" aria-label="Фильтр">
             <button type="button" data-flt="all" aria-pressed="true" data-i18n="tr.f_all">Баары</button>
             <button type="button" data-flt="bingx" aria-pressed="false">BingX</button>
-            <button type="button" data-flt="binodex" aria-pressed="false">BinoDex</button>
           </div>
         </div>
         <div class="tr-feed" data-feed><p class="liq-wait" data-i18n="tl.loading">Жүктөлүүдө…</p></div>
@@ -68,7 +66,7 @@
             <label class="fr-field"><span data-i18n="tr.fr_text">Кыска пикир</span><textarea maxlength="140" rows="3" data-fr-text data-i18n-attr="placeholder:tr.fr_text_ph" placeholder="Мисалы: ИИ-анализ менен демодо машыгып жатам. Шашпай, эрежелер менен."></textarea><small class="fr-count" data-fr-count>0/140</small></label>
             <div class="fr-row">
               <label class="fr-field"><span data-i18n="tr.fr_broker">Платформа</span>
-                <select data-fr-broker><option value="">—</option><option value="BingX">BingX</option><option value="BinoDex">BinoDex</option></select>
+                <select data-fr-broker><option value="">—</option><option value="BingX">BingX</option></select>
               </label>
               <div class="fr-field"><span data-i18n="tr.fr_format">Формат</span>
                 <div class="fr-fmt" role="group"><button type="button" data-fr-fmt="sq" aria-pressed="true" data-i18n="tr.fr_sq">Квадрат</button><button type="button" data-fr-fmt="st" aria-pressed="false" data-i18n="tr.fr_st">Сторис</button></div>
@@ -91,18 +89,6 @@
         </div>
       </section>
 
-      <!-- Жөнөтүү -->
-      <section class="tr-sec" id="send">
-        <div class="rbot">
-          <h3><svg aria-hidden="true"><use href="#i-tg"/></svg><span data-i18n="tr.send_h">Пикириңизди сайтка чыгаруу</span></h3>
-          <ol class="sc-list">
-            <li data-i18n="tr.send1">Жогорудагы рамка менен сүрөт жасаңыз (же жөн гана скриншот).</li>
-            <li data-i18n="tr.send2">Telegram-ботко «🤖 Жардам» аркылуу жөнөтүңүз жана «сайтка чыгарууга макулмун» деп жазыңыз.</li>
-            <li data-i18n="tr.send3">Админ текшерет: купуя маалымат жашырылган болушу керек. Убада, «кепилдик», жарнама шилтемеси бар посттор чыкпайт.</li>
-          </ol>
-          <div class="center-cta" style="margin-top:12px"><a class="btn btn-mint" data-bot href="#"><svg aria-hidden="true"><use href="#i-tg"/></svg><span data-i18n="sp.bot_go">Ботко кирүү</span></a></div>
-        </div>
-      </section>
 
       <div class="callout" style="margin:8px 0 48px"><svg aria-hidden="true"><use href="#i-warn"/></svg><p data-i18n="tr.disc">Трейдерлердин пикири — алардын жеке тажрыйбасы, инвестициялык кеңеш эмес. Башкалардын пайдасы сиздин пайдаңызды билдирбейт. Соода тобокелдиктүү · 18+</p></div>
     </div>

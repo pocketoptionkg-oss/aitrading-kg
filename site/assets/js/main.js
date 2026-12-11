@@ -15,8 +15,7 @@
   var attrOriginals = new WeakMap();
 
   /* Брокерлер: data-ref="..." → config.js'теги константа */
-  var BROKERS = {
-    binodex: { name: "BinoDex", key: "BINODEX_REF_URL" },
+  var BROKERS = {   // 11.12: BinoDex алынды — data-ref="binodex" баскычтары көрсөтүлбөйт
     bingx: { name: "BingX", key: "BINGX_REF_URL" }
   };
 
@@ -67,14 +66,11 @@
     { id: "calendar", panel: "calendar", icon: "i-cal", k: "rail.calendar", kg: "Календарь" },
     { id: "analyzer", href: "analyzer.html", icon: "i-chart", k: "rail.analyzer", kg: "Анализатор" },
     { id: "learn", href: "learn.html", icon: "i-book", k: "rail.learn", kg: "Окуу" },
-    { id: "register", href: "register.html", icon: "i-userplus", k: "rail.register", kg: "Катталуу", cls: "is-reg" },
-    { id: "marketing", href: "marketing.html", icon: "i-megaphone", k: "rail.marketing", kg: "Маркетинг" },
     { id: "tools", href: "tools.html", icon: "i-gauge", k: "rail.tools", kg: "Куралдар" },
     { id: "security", href: "security.html", icon: "i-shield", k: "rail.security", kg: "Коопсуздук" },
     { id: "traders", href: "traders.html", icon: "i-users", k: "rail.traders", kg: "Трейдерлер" }
   ];
   var EXTRA = [
-    { id: "bot", panel: "bot", icon: "i-tg", k: "rail.bot", kg: "Бот" },
     { id: "app", install: true, icon: "i-phone", k: "rail.app", kg: "Тиркеме" }
   ];
   function item(s) {
@@ -91,7 +87,7 @@
     '<div class="rail-foot">' + EXTRA.map(item).join("") + "</div></aside>";
   var TABBAR =
     '<nav class="tabbar" aria-label="Бөлүмдөр" data-i18n-attr="aria-label:a.sections">' +
-    [SECTIONS[0], SECTIONS[1], SECTIONS[2], SECTIONS[7]].map(item).join("") +
+    [SECTIONS[0], SECTIONS[1], SECTIONS[2], SECTIONS[3]].map(item).join("") +
     '<button type="button" class="tab-more" aria-expanded="false" aria-controls="msheet"><svg aria-hidden="true"><use href="#i-grid"/></svg><span data-i18n="tab.more">Баары</span></button></nav>' +
     '<div class="msheet" id="msheet" hidden><div class="ms-back" data-ms-x></div><div class="ms-card" role="dialog" aria-label="Бөлүмдөр">' +
     '<div class="ms-head"><b data-i18n="tab.all">Бардык бөлүмдөр</b><button type="button" class="ms-x" data-ms-x aria-label="×">×</button></div>' +
@@ -101,21 +97,9 @@
     '<aside class="spanel" id="spanel" hidden aria-label="Панель">' +
     '<div class="sp-head"><div class="sp-tabs" role="tablist">' +
     '<button type="button" role="tab" data-sp="calendar" aria-selected="true"><svg aria-hidden="true"><use href="#i-cal"/></svg><span data-i18n="sp.cal">Календарь</span></button>' +
-    '<button type="button" role="tab" data-sp="bot" aria-selected="false"><svg aria-hidden="true"><use href="#i-tg"/></svg><span data-i18n="sp.bot">Telegram-бот</span></button>' +
     '</div><button type="button" class="sp-x" data-sp-x aria-label="×">×</button></div>' +
     '<div class="sp-body" data-sp-body="calendar"><p class="sp-note" data-i18n="sp.cal_note">Экономикалык календарь: маанилүү окуялар (АКШ, Евробиримдик, Улуу Британия, Япония, Кытай). Убакыт — сиздин түзмөгүңүздүкү.</p><div class="sp-cal" data-sp-cal></div></div>' +
-    '<div class="sp-body" data-sp-body="bot" hidden><div class="sp-bot">' +
-    '<div class="sp-bot-ico"><svg aria-hidden="true"><use href="#i-tg"/></svg></div>' +
-    '<h3 data-i18n="sp.bot_h">⭐ ИИ сигналдары телефонго — сайт жабык болсо да</h3>' +
-    '<ul class="sp-list">' +
-    '<li data-i18n="sp.bot_1">BinoDex (1 мүн…) жана BingX спот сигналдары, ар биринен кийин ✓/✗ жыйынтыгы</li>' +
-    '<li data-i18n="sp.bot_2">Брокерде катталуу кадам-кадам жана кыска сабактар</li>' +
-    '<li data-i18n="sp.bot_3">ID\'ңизди жөнөтөсүз — бот текшерип, сигналдарды ачат</li>' +
-    "</ul>" +
-    '<p class="sp-honest" data-i18n="sp.bot_honest">Сигнал — ыктымалдык, кепилдик эмес: ар биринин жанында тесттеги тактык көрсөтүлөт. 18+</p>' +
-    '<a class="btn btn-mint btn-sm" data-bot href="#"><svg aria-hidden="true"><use href="#i-tg"/></svg><span data-i18n="sp.bot_go">Ботко кирүү</span></a>' +
-    '<a class="btn btn-ghost btn-sm" href="register.html"><span data-i18n="sp.bot_reg">Катталуу кадамдары</span></a>' +
-    "</div></div></aside>";
+    "</aside>";
 
   var HEADER =
     '<a class="skip-link" href="#main" data-i18n="skip">Мазмунга өтүү</a>' +
@@ -127,14 +111,12 @@
     '<a href="' + "forecast.html?s=FX_EURUSD&amp;exp=1" + '" data-nav="signals" class="nav-sig" data-i18n="rail.signals">Сигналдар</a>' +
     '<a href="news.html" data-nav="news" data-i18n="nav.news">Жаңылыктар</a>' +
     '<a href="learn.html" data-nav="learn" data-i18n="nav.learn">Окуу</a>' +
-    '<a href="marketing.html" data-nav="marketing" data-i18n="nav.marketing">Маркетинг</a>' +
     "</nav>" +
     '<div class="header-actions">' +
     '<div class="lang" role="group" aria-label="Тил / Язык">' +
     '<button type="button" data-lang="ky" aria-pressed="true" title="Кыргызча">KG</button>' +
     '<button type="button" data-lang="ru" aria-pressed="false" title="Русский">RU</button>' +
     "</div>" +
-    '<a class="btn btn-mint btn-sm header-cta" href="register.html" data-i18n="cta.register_short">Катталуу</a>' +
     '<button class="burger" type="button" aria-expanded="false" aria-controls="nav" aria-label="Меню" data-i18n-attr="aria-label:a.menu"><span></span></button>' +
     "</div></div></header>" +
     '<div class="ticker" data-tv-ticker></div>';
@@ -151,7 +133,6 @@
     '<a href="analyzer.html" data-i18n="nav.analyzer">Анализатор</a>' +
     '<a href="learn.html" data-i18n="nav.learn">Окуу</a>' +
     '<a href="index.html#brokers" data-i18n="nav.brokers">Брокерлер</a>' +
-    '<a href="marketing.html" data-i18n="nav.marketing">Маркетинг</a>' +
     '<a href="tools.html" data-i18n="rail.tools">Куралдар</a>' +
     '<a href="security.html" data-i18n="rail.security">Коопсуздук</a>' +
     '<a href="traders.html" data-i18n="rail.traders">Трейдерлер</a>' +
@@ -162,7 +143,7 @@
     '<div class="disclaimer">' +
     '<h3><svg aria-hidden="true"><use href="#i-warn"/></svg><span data-i18n="footer.risk_title">Тобокелдик жөнүндө эскертүү</span></h3>' +
     '<p data-i18n="footer.risk1">Каржы рынокторунда соода кылуу — анын ичинде акциялар, токенделген акциялар, санарип контракттар, бинардык опциондор, CFD, фьючерстер жана криптовалюталар — жогорку тобокелдикке ээ жана баарына эле туура келбейт. Салган каражатыңыздын баарын жоготуп алышыңыз мүмкүн. Өткөн натыйжалар келечектеги кирешеге кепилдик бербейт.</p>' +
-    '<p data-i18n="footer.risk2">Бул сайттагы маалымат, анын ичинде ИИ-прогноз, инвестициялык кеңеш же соода сигналы эмес — ыктымалдык баа гана. Чечимдерди өзүңүз кабыл аласыз жана алар үчүн өзүңүз жооп бересиз. AITRADING.KG — BinoDex\'тин, BingX\'тин же TradingView\'дун расмий сайты эмес. «Катталуу» шилтемелери партнёрдук болушу мүмкүн. Платформалардын кызматтары сиздин өлкөдө мыйзамдуу жана жеткиликтүү экенин өзүңүз текшериңиз. 18 жаштан жогорку адамдар үчүн гана.</p>' +
+    '<p data-i18n="footer.risk2">Бул сайттагы маалымат, анын ичинде ИИ-прогноз, инвестициялык кеңеш же соода сигналы эмес — ыктымалдык баа гана. Чечимдерди өзүңүз кабыл аласыз жана алар үчүн өзүңүз жооп бересиз. AITRADING.KG — BingX\'тин же TradingView\'дун расмий сайты эмес. «Катталуу» шилтемелери партнёрдук болушу мүмкүн. Платформалардын кызматтары сиздин өлкөдө мыйзамдуу жана жеткиликтүү экенин өзүңүз текшериңиз. 18 жаштан жогорку адамдар үчүн гана.</p>' +
     "</div></div>" +
     '<div class="copyright"><span><span class="age">18+</span>© <span data-year>2026</span> AITRADING.KG · TRADER KG</span>' +
     '<span data-i18n="footer.data">Графиктер, жаңылыктар жана рынок маалыматтары: TradingView, Binance.</span></div>' +
@@ -179,7 +160,7 @@
     var f = document.querySelector("[data-site-footer]");
     if (f) f.outerHTML = FOOTER;
     var page = document.body.getAttribute("data-page");
-    if (page === "forecast" && /[?&]s=FX_/i.test(location.search)) page = "signals";   // BinoDex сигналдары — өз бөлүмү
+    if (page === "forecast" && /[?&]s=FX_/i.test(location.search)) page = "signals";   // Forex сигналдары — өз бөлүмү
     if (page) {
       document.querySelectorAll('.nav a[data-nav="' + page + '"], [data-sec="' + page + '"]').forEach(function (a) {
         a.setAttribute("aria-current", "page");
@@ -195,7 +176,7 @@
   function panelOpen(which, persist) {
     var sp = document.getElementById("spanel");
     if (!sp) return;
-    which = which === "bot" ? "bot" : "calendar";
+    which = "calendar";   // 11.12: «Telegram-бот» өтмөгү алынды — панелде календарь гана
     sp.hidden = false;
     document.querySelector(".sp-back").hidden = isWide();
     document.documentElement.classList.add("sp-open");
@@ -331,9 +312,7 @@
         a.setAttribute("rel", "sponsored noopener");
         a.removeAttribute("data-ref-missing");
       } else {
-        a.setAttribute("href", "#");
-        a.removeAttribute("target");
-        a.setAttribute("data-ref-missing", "");
+        a.remove();   // 11.12: шилтемеси жок (BinoDex) — баскыч көрсөтүлбөйт
       }
     });
     document.querySelectorAll("a[data-bot]").forEach(function (a) {
@@ -344,8 +323,7 @@
         a.setAttribute("rel", "noopener");
         a.removeAttribute("data-ref-missing");
       } else {
-        a.setAttribute("href", "#");
-        a.setAttribute("data-ref-missing", "");
+        a.remove();   // 11.12: бот сайттан ажыратылды
       }
     });
     applyRefCodes();
@@ -738,6 +716,7 @@
   }
   /* WhatsApp заявкасы (брокерде катталуудан мурун) жана сигналдарга доступ — assets/js/access.js */
   function initAccessGate() {
+    return;   // 11.12: катталуу жана бот сайттан ажыратылды — сигналдар баарына ачык (access.js жүктөлбөйт)
     if (window.ATGate || document.querySelector('script[src*="assets/js/access.js"]')) return;
     var s = document.createElement("script");
     s.src = vq("assets/js/access.js");

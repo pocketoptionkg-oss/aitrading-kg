@@ -145,12 +145,11 @@
     box.querySelector(".cbx-tags").innerHTML = tags;
     if (m.ai) html += '<a class="btn btn-ghost btn-sm" href="forecast.html?s=' + encodeURIComponent(m.ai) + '">' + esc(tx("ai")) + " →</a>";
     if (m.bingx) html += '<a class="btn btn-blue btn-sm" data-ref="bingx" href="#">' + esc(AT.t("cta.reg_bingx")) + "</a>";
-    else if (m.binodex) html += '<a class="btn btn-mint btn-sm" data-ref="binodex" href="#">' + esc(AT.t("cta.reg_binodex")) + "</a>";
     var act = box.querySelector(".cbx-act");
     act.innerHTML = html;
     act.hidden = !html;
-    box.querySelector(".cbx-note").innerHTML = (m.bingx || m.binodex) ? tx("note") : tx("note_nopartner");
-    if (m.bingx || m.binodex) AT.applyRefLinks();
+    box.querySelector(".cbx-note").innerHTML = m.bingx ? tx("note") : tx("note_nopartner");
+    if (m.bingx) AT.applyRefLinks();
   }
 
   function mountPane(k) {

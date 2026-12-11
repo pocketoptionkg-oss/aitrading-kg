@@ -52,7 +52,7 @@
     r.classList.add("aia", "aia-" + this.mode);
     r.innerHTML =
       '<div class="aia-bar">' +
-      '<div class="aia-mkt" role="group"><button type="button" data-mkt="bingx">BingX</button><button type="button" data-mkt="binodex">BinoDex</button></div>' +
+      '<div class="aia-mkt" role="group"><button type="button" data-mkt="bingx">BingX</button><button type="button" data-mkt="binodex">Forex</button></div>' +
       '<div class="aia-symwrap"><button type="button" class="aia-sym" aria-haspopup="listbox"><span class="aia-sym-name"></span><span class="aia-src"></span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>' +
       '<div class="aia-pop" hidden><input class="aia-search" type="search" autocomplete="off"><div class="aia-list" role="listbox"></div></div></div>' +
       '<div class="aia-tf">' + TFS.map(function (t) { return '<button type="button" data-tf="' + t[0] + '" data-k="' + t[1] + '"></button>'; }).join("") + "</div>" +
@@ -405,7 +405,7 @@
     }
     try { localStorage.setItem(LAST_NTF, JSON.stringify({ key: key, t: now })); } catch (e) { /* */ }
     AT.notify("⭐ " + top.name + " · " + dirTxt(top) + " · " + dirP(top),
-      (fx ? "BinoDex · " + B.exp + " " + T("aia.min") : "BingX · " + T("aia.h_1h")) + " · " + fmt(T("aia.best_acc"), { a: pct(top.acc), b: pct(top.bl) }) + ". " + T("ntf.honest"),
+      (fx ? "Forex · " + B.exp + " " + T("aia.min") : "BingX · " + T("aia.h_1h")) + " · " + fmt(T("aia.best_acc"), { a: pct(top.acc), b: pct(top.bl) }) + ". " + T("ntf.honest"),
       "forecast.html?s=" + encodeURIComponent(top.base) + (fx ? "&exp=" + B.exp : ""), "aitrading-best");
   };
 
@@ -472,7 +472,7 @@
   Analyst.prototype.refreshSymLabel = function () {
     var n = this.nameOf(this.base), self = this, snap = this.isSnap(this.base), fx = this.base.indexOf("FX_") === 0;
     this.el.symName.textContent = fx ? n : (n !== this.base ? n + " · " : "") + this.base + "/USDT";
-    this.el.src.textContent = fx ? "BinoDex" : "BingX";
+    this.el.src.textContent = fx ? "Forex" : "BingX";
     this.el.src.classList.toggle("bnx", fx);
     this.mkt = fx ? "binodex" : "bingx";
     this.root.querySelectorAll(".aia-mkt button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-mkt") === self.mkt)); });
@@ -525,7 +525,7 @@
       if (items.length > lim) { hidden += items.length - lim; items = items.slice(0, lim); }
       html += '<div class="aia-grp">' + esc(T(g[0])) + " · " + g[1].length + "</div>" + items.map(function (b) {
         var n = self.nameOf(b), code = b.replace("FX_", "");
-        return '<button type="button" role="option" data-base="' + esc(b) + '"><b>' + esc(b.indexOf("FX_") === 0 ? n : code) + "</b><span>" + esc(b.indexOf("FX_") === 0 ? "BinoDex" : n !== b ? n : "") + "</span></button>";
+        return '<button type="button" role="option" data-base="' + esc(b) + '"><b>' + esc(b.indexOf("FX_") === 0 ? n : code) + "</b><span>" + esc(b.indexOf("FX_") === 0 ? "Forex" : n !== b ? n : "") + "</span></button>";
       }).join("");
     });
     if (hidden) html += '<p class="aia-none">' + esc(fmt(T("aia.more"), { n: hidden })) + "</p>";
@@ -940,7 +940,7 @@
       '<p class="aia-honest">' + esc(why) + "</p>" +
       '<div class="sig-stats"><span>' + esc(T("aia.sig_pair")) + ": <b>" + (sMine.pc === null ? "—" : "✓" + sMine.w + " ✗" + sMine.l + " (" + sMine.pc + "%)") + "</b></span><span>" + esc(T("aia.sig_all")) + ": <b>" + (sAll.pc === null ? "—" : "✓" + sAll.w + " ✗" + sAll.l + " (" + sAll.pc + "%)") + "</b></span></div>" +
       (rows ? '<ul class="sig-hist">' + rows + "</ul>" : "") +
-      '<div class="aia-actions"><a class="btn btn-mint btn-sm" data-ref="binodex" href="#">' + esc(T("cta.reg_binodex")) + '</a><button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.sig_new")) + "</button></div>" +
+      '<div class="aia-actions"><button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.sig_new")) + "</button></div>" +
       '<p class="aia-note">' + esc(T("aia.sig_risk")) + "</p>";
     this.el.result.querySelector(".aia-again").addEventListener("click", function () { self.start(); });
     AT.applyRefLinks();
@@ -1062,7 +1062,7 @@
       '<div><div class="aia-res-h">' + esc(T("aia.c_levels")) + '</div><p class="aia-lv"><span class="up">' + esc(T("aia.sup")) + ": " + (R.levels.support ? money(R.levels.support.price) : "—") + '</span><span class="down">' + esc(T("aia.res")) + ": " + (R.levels.resistance ? money(R.levels.resistance.price) : "—") + "</span></p></div>" +
       "</div>" +
       '<p class="aia-honest">' + esc(honest) + "</p>" +
-      '<div class="aia-actions">' + (FX ? '<a class="btn btn-mint btn-sm" data-ref="binodex" href="#">' + esc(T("cta.reg_binodex")) + "</a>" : '<a class="btn btn-blue btn-sm" data-ref="bingx" href="#">' + esc(T("cta.reg_bingx")) + "</a>") + '<button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.again")) + "</button>" +
+      '<div class="aia-actions">' + (FX ? "" : '<a class="btn btn-blue btn-sm" data-ref="bingx" href="#">' + esc(T("cta.reg_bingx")) + "</a>") + '<button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.again")) + "</button>" +
       (this.mode === "hero" ? '<a class="btn btn-ghost btn-sm" href="forecast.html?s=' + encodeURIComponent(this.base) + '">' + esc(T("aia.full")) + " →</a>" : "") + "</div>" +
       '<p class="aia-note">' + esc(src) + " · " + esc(T("aia.risk")) + "</p>";
     this.el.result.querySelector(".aia-again").addEventListener("click", function () { self.start(); });
@@ -1075,7 +1075,7 @@
       var qs = new URLSearchParams(location.search), q = qs.get("s"), ex = Math.round(+qs.get("exp") || 0);
       if (el.getAttribute("data-mode") !== "hero") {
         if (q) el.setAttribute("data-symbol", q.toUpperCase());
-        else if (qs.get("m") === "binodex") el.setAttribute("data-symbol", "FX_EURUSD");   // тиркеменин «Сигналдар» ярлыгы
+        else if (qs.get("m") === "binodex" || qs.get("m") === "forex") el.setAttribute("data-symbol", "FX_EURUSD");   // тиркеменин «Сигналдар» ярлыгы
       }
       var a = new Analyst(el);
       if (ex >= 1 && ex <= 240 && a.base.indexOf("FX_") === 0) a.exp = ex;
