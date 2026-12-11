@@ -96,12 +96,17 @@ def ref_links():
         m = re.search(name + r'\s*:\s*"([^"]*)"', js)
         if m and m.group(1).startswith("https://"):
             out[k] = m.group(1)
+    for k, v in S.BOT_REF_URLS.items():                # боттун өз шилтемеси (12.12: сайтта BinoDex жок)
+        if v.startswith("https://"):
+            out[k] = v
     return out
 
 
 def ref_codes():
     """config.js → REF_CODES: катталуу формасына жазылуучу реферал коддору."""
-    return {k: v.strip() for k, v in _js_map(_config_js(), "REF_CODES").items() if re.match(r"^[A-Za-z0-9_-]{2,40}$", v.strip())}
+    codes = dict(_js_map(_config_js(), "REF_CODES"))
+    codes.update({k: v for k, v in S.BOT_REF_CODES.items() if v})   # боттун өз коддору (12.12)
+    return {k: v.strip() for k, v in codes.items() if re.match(r"^[A-Za-z0-9_-]{2,40}$", v.strip())}
 
 
 def video_links():
@@ -1190,7 +1195,7 @@ class App:
         text = T(u, "reg_" + b) + ("" if ref else "\n\n" + T(u, "no_ref")) + ("\n\n" + T(u, "ref_code", c=E(code), b=name) if code else "") \
             + ("\n\n" + T(u, "oauth_hint") if oauth else "")
         kb = ik([[(T(u, "btn_ref", b=name), ref)], [(T(u, "btn_video"), video_for(b + "-register", u.get("lang")))],
-                 [(T(u, "btn_lesson"), S.SITE_URL + "/learn.html#" + b)],
+                 [(T(u, "btn_lesson"), S.SITE_URL + "/learn.html#" + b if b == "bingx" else None)],   # BinoDex сабагы сайттан алынды (12.12)
                  [(T(u, "btn_oauth"), oauth_url(u["id"]) if oauth else None)],
                  [(T(u, "btn_sendid_" + b), "sendid:" + b)]])
         return self.send(u["id"], text, kb)
@@ -1869,7 +1874,7 @@ class App:
 
         for u in users:
             lang = u.get("lang") or "kg"
-            text = S.msg_signal(sg, lang) if kind == "signal" else S.msg_result(sg, hist, lang)
+            text = S.msg_signal(sg, lang, self.partners.ref_for(u, "binodex")) if kind == "signal" else S.msg_result(sg, hist, lang)
             free = kind == "signal" and u["status"] != "active"
             if free:
                 text += "\n\n" + T(u, "free_tag", n=(u.get("free_sent") or 0) + 1, m=FREE_SIGNALS)

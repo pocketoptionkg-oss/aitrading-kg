@@ -43,6 +43,10 @@ ROOT = os.path.dirname(HERE)
 DATA = os.path.join(ROOT, "site", "assets", "data")
 ENGINE_JS = os.path.join(ROOT, "site", "assets", "js", "ai-engine.js")
 SITE_URL = (os.environ.get("SITE_URL") or "https://aitrading.kg").rstrip("/")
+# Боттун өз партнёрдук шилтемелери (12.12.2026, автордун рефкасы). Сайттан BinoDex алынган (config.js'те BINODEX_REF_URL бош),
+# бирок бот жана анын сигналдары BinoDex менен иштей берет: шилтеме ушул жерден. Бош болсо — сайттагы config.js'тен.
+BOT_REF_URLS = {"bingx": "", "binodex": "https://bdclick.app/smart/traderkg?action=register"}
+BOT_REF_CODES = {"bingx": "", "binodex": "traderkg"}
 BISHKEK = timezone(timedelta(hours=6))
 UA = "Mozilla/5.0 (aitrading signals bot)"
 
@@ -115,7 +119,7 @@ T = {
         "test": "✅ AITRADING.KG боту туташты. ⭐ сигналдар ушул чатка келет.\nЫктымалдык — кепилдик эмес. 18+",
         "gold": "Алтын (PAXG)",
         "sig_h_fx": "СИГНАЛ · BinoDex · {m} мүн", "sig_h_bx": "СИГНАЛ · BingX спот · 1 саат",
-        "dir_w": "Багыт", "prob_w": "ыктымалдык", "time_w": "Убакыт", "model_w": "Модель", "open": "Графикти сайттан ачуу",
+        "dir_w": "Багыт", "prob_w": "ыктымалдык", "time_w": "Убакыт", "model_w": "Модель", "open": "Графикти сайттан ачуу", "bd_trade": "BinoDex'ти ачуу",
         "r_win": "ПЛЮС", "r_loss": "МИНУС", "r_tie": "НӨЛ", "r_nodata": "ЭСЕПКЕ КИРБЕЙТ",
     },
     "ru": {
@@ -153,7 +157,7 @@ T = {
         "test": "✅ Бот AITRADING.KG подключён. Сигналы ⭐ будут приходить в этот чат.\nЭто вероятность, а не гарантия. 18+",
         "gold": "Золото (PAXG)",
         "sig_h_fx": "СИГНАЛ · BinoDex · {m} мин", "sig_h_bx": "СИГНАЛ · BingX спот · 1 час",
-        "dir_w": "Направление", "prob_w": "вероятность", "time_w": "Время", "model_w": "Модель", "open": "Открыть график на сайте",
+        "dir_w": "Направление", "prob_w": "вероятность", "time_w": "Время", "model_w": "Модель", "open": "Открыть график на сайте", "bd_trade": "Открыть BinoDex",
         "r_win": "ПЛЮС", "r_loss": "МИНУС", "r_tie": "НОЛЬ", "r_nodata": "НЕ В СТАТИСТИКЕ",
     },
 }
@@ -741,7 +745,8 @@ def hashtag(sg):
     return ("#" + t.upper()) if t else ""
 
 
-def msg_signal(sg, lang):
+def msg_signal(sg, lang, bd=None):
+    """bd — ушул адамдын BinoDex шилтемеси (өнөктөш чакырса — өнөктөштүкү); жок болсо — автордун рефкасы."""
     L, fx, e = T[lang], sg["mkt"] == "binodex", html.escape
     up = sg["dir"] > 0
     dp = pct(sg["p"] if up else 1 - sg["p"])
@@ -767,7 +772,11 @@ def msg_signal(sg, lang):
                   "🕐 " + e(L["bx_line"]),
                   "🧠 %s: %s" % (e(L["model_w"]), e(acc)),
                   "📡 " + e(L["quote_bx"].format(p=sg["provider"]))]
-    lines += [LINE, '👉 <a href="%s">%s</a>' % (e(link(sg)), e(L["open"]))]
+    lines.append(LINE)
+    bd = (bd or BOT_REF_URLS.get("binodex") or "").strip()
+    if fx and bd.startswith("https://"):             # BinoDex рефкасы ар бир сигналда (12.12)
+        lines.append('📲 <a href="%s">%s</a>' % (e(bd), e(L["bd_trade"])))
+    lines.append('👉 <a href="%s">%s</a>' % (e(link(sg)), e(L["open"])))
     if hashtag(sg):
         lines.append(hashtag(sg))
     return "\n".join(lines)

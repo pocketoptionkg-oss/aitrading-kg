@@ -352,12 +352,15 @@ def exch_row():
         try:
             with open(CONFIG_JS, encoding="utf-8") as f:
                 js = f.read()
-            for name, key in (("BINGX", "BINGX_REF_URL"), ("BINODEX", "BINODEX_REF_URL")):
-                m = re.search(key + r'\s*:\s*"(https://[^"]+)"', js)
-                if m:
-                    row.append({"text": name, "url": m.group(1)})
         except OSError:
-            pass
+            js = ""
+        import tg_signals as S
+        own = S.BOT_REF_URLS                        # боттун өз шилтемелери (12.12: сайтта BinoDex жок)
+        for name, key, kind in (("BINGX", "BINGX_REF_URL", "bingx"), ("BINODEX", "BINODEX_REF_URL", "binodex")):
+            m = re.search(key + r'\s*:\s*"(https://[^"]+)"', js)
+            u = (own.get(kind) or "").strip() or (m.group(1) if m else "")
+            if u.startswith("https://"):
+                row.append({"text": name, "url": u})
         _EXCH.update(t=time.time(), row=row or None)
     return _EXCH["row"]
 
