@@ -315,7 +315,7 @@ def card_futures(tr, cs, lang="kg", label=None):
     d.text(S(x + pw + 22, 284), pct(p), font=font(40, True), fill=col)
     rows = [(F["zone"], "%s – %s" % (money(tr["zone"][0], False), money(tr["zone"][1], False)), C["yellow"]),
             (F["sl"], money(tr["sl"], False), C["red"]), (F["tp1"], money(tr["tp1"], False), C["mint"]), (F["tp2"], money(tr["tp2"], False), C["mint"]),
-            (F["rr"], "1 : %g  /  1 : %g" % tuple(tr.get("rr") or (1.5, 3)), C["text"])]
+            (F["rr"], "1 : %g  /  1 : %g" % tuple(tr.get("rr") or (1, 2)), C["text"])]
     y = 350
     for k, v, vc in rows:
         d.text(S(x, y), k, font=font(20), fill=C["muted"])

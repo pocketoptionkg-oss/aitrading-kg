@@ -356,7 +356,10 @@ def exch_row():
             js = ""
         import tg_signals as S
         own = S.BOT_REF_URLS                        # боттун өз шилтемелери (12.12: сайтта BinoDex жок)
-        for name, key, kind in (("BINGX", "BINGX_REF_URL", "bingx"), ("BINODEX", "BINODEX_REF_URL", "binodex")):
+        pairs = [("BINGX", "BINGX_REF_URL", "bingx")]
+        if os.environ.get("TG_NEWS_BD", "0") == "1":    # 14.12 автор: BinoDex шилтемеси алынды; кайра: TG_NEWS_BD=1
+            pairs.append(("BINODEX", "BINODEX_REF_URL", "binodex"))
+        for name, key, kind in pairs:
             m = re.search(key + r'\s*:\s*"(https://[^"]+)"', js)
             u = (own.get(kind) or "").strip() or (m.group(1) if m else "")
             if u.startswith("https://"):

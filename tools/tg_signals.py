@@ -774,7 +774,8 @@ def msg_signal(sg, lang, bd=None):
                   "📡 " + e(L["quote_bx"].format(p=sg["provider"]))]
     lines.append(LINE)
     bd = (bd or BOT_REF_URLS.get("binodex") or "").strip()
-    if fx and bd.startswith("https://"):             # BinoDex рефкасы ар бир сигналда (12.12)
+    # 14.12 автор: «BinoDex шилтемесин алып сал» — сигналдарда шилтеме жок. Кайра күйгүзүү: TG_SIG_BD_LINK=1
+    if fx and bd.startswith("https://") and os.environ.get("TG_SIG_BD_LINK", "0") == "1":
         lines.append('📲 <a href="%s">%s</a>' % (e(bd), e(L["bd_trade"])))
     lines.append('👉 <a href="%s">%s</a>' % (e(link(sg)), e(L["open"])))
     if hashtag(sg):

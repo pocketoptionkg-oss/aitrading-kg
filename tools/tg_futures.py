@@ -40,19 +40,19 @@ SAME_SYM_MS = 8 * 3600 * 1000                                               # о
 # 13.12 автор: «VIP'те фьючерс боюнча минус көп». Кайра текшерүү (комиссия 0.1% ичинде, тирүү эреже кайталанды):
 #   мурунку (стоп 1–2.5 ATR, TP 1R/2R, 8 саат): BingX 89 күн ≈ 0R/соода, Binance 267 күн −0.05R; 04–13.12: 9 соода, 2 плюс / 7 минус —
 #   стоп 15 мүнөттүк «ызы-чуудан» эле урулат.
-#   жаңы (стоп = 3 ATR, TP 1.5R/3R, 24 саат): BingX +0.18R (45 соода), Binance +0.07R (149 соода), эки жарымында тең плюс,
-#   10 айдын 7си плюс. Кепилдик эмес: 04–13.12 бул параметрлер менен да 4 соода, 4 минус болмок.
-#   Мурункуга кайтаруу: TG_FUT_SL_ATR=0 TG_FUT_TP=1,2 TG_FUT_HOLD_H=8
+#   жаңы (стоп = 3 ATR, 24 саат): TP 1.5R/3R — BingX +0.18R (45 соода), Binance +0.07R (149 соода), плюс ≈45–47%;
+#   14.12 автор TP 1R/2R тандады (плюс көбүрөөк, ар бир плюс кичирээк) — демейки ушул. Кепилдик эмес: 04–13.12 да минус болмок.
+#   TP 1.5R/3R: TG_FUT_TP=1.5,3. Мурункуга толук кайтаруу: TG_FUT_SL_ATR=0 TG_FUT_TP=1,2 TG_FUT_HOLD_H=8
 def _tp(v):
     try:
         a, b = [float(x) for x in (v or "").split(",")]
         return a, b
     except ValueError:
-        return 1.5, 3.0
+        return 1.0, 2.0
 
 
 if FUT_RULE == "pullback":
-    _t1, _t2 = _tp(os.environ.get("TG_FUT_TP") or "1.5,3")
+    _t1, _t2 = _tp(os.environ.get("TG_FUT_TP") or "1,2")
     HZ["short"].update(tp1=_t1, tp2=_t2, limit=2000, min_conf=0.55,            # 2000 шам: EMA800 туруктуу болсун
                        sl_atr=float(os.environ.get("TG_FUT_SL_ATR") or 3),     # стоп = 3 ATR (0 — мурунку 1–2.5 ATR)
                        hold=int(float(os.environ.get("TG_FUT_HOLD_H") or 24) * 3600))
