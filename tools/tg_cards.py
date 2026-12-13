@@ -279,10 +279,10 @@ def card_signal(sg, cs, lang="kg"):
 
 FUT = {
     "kg": {"long": "ЛОНГ", "short": "ШОРТ", "h_short": "ФЬЮЧЕРС · КЫСКА", "h_mid": "ФЬЮЧЕРС · ОРТО", "zone": "Кирүү", "sl": "Стоп",
-           "tp1": "TP1", "tp2": "TP2", "rr": "Тобокелдик/пайда", "tf_short": "15 мүн · 8 саатка чейин", "tf_mid": "4 саат · 4 күнгө чейин",
+           "tp1": "TP1", "tp2": "TP2", "rr": "Тобокелдик/пайда", "tf_short": "15 мүн · {h} саатка чейин", "tf_mid": "4 саат · 4 күнгө чейин",
            "foot": "Плечо 1–3x · 1–2% депозит"},
     "ru": {"long": "ЛОНГ", "short": "ШОРТ", "h_short": "ФЬЮЧЕРС · КРАТКОСРОК", "h_mid": "ФЬЮЧЕРС · СРЕДНЕСРОК", "zone": "Вход", "sl": "Стоп",
-           "tp1": "TP1", "tp2": "TP2", "rr": "Риск/прибыль", "tf_short": "15 мин · до 8 часов", "tf_mid": "4 часа · до 4 дней",
+           "tp1": "TP1", "tp2": "TP2", "rr": "Риск/прибыль", "tf_short": "15 мин · до {h} часов", "tf_mid": "4 часа · до 4 дней",
            "foot": "Плечо 1–3x · 1–2% депозита"},
 }
 
@@ -304,7 +304,8 @@ def card_futures(tr, cs, lang="kg", label=None):
     d.text(S(x + hw / 2, 139), head, font=font(18, True), fill=C["yellow"], anchor="mm")
     name = label or (tr["sym"] + "/USDT")
     d.text(S(x, 172), name, font=fit(d, name, 46, r - x), fill=C["text"])
-    d.text(S(x, 232), "BingX · " + F["tf_" + tr["hz"]], font=fit(d, "BingX · " + F["tf_" + tr["hz"]], 20, r - x, False, 14), fill=C["muted"])
+    tf = "BingX · " + F["tf_" + tr["hz"]].format(h=int(round((tr["tEnd"] - tr["t0"]) / 3600000)) if tr.get("tEnd") and tr.get("t0") else 24)
+    d.text(S(x, 232), tf, font=fit(d, tf, 20, r - x, False, 14), fill=C["muted"])
     lab = F["long"] if up else F["short"]
     pw = 90 + tw(d, lab, font(30, True))
     d.rounded_rectangle(S(x, 270, x + pw, 326), radius=28 * K, fill=mix(C["bg"], col, 0.22), outline=col, width=2 * K)
@@ -314,7 +315,7 @@ def card_futures(tr, cs, lang="kg", label=None):
     d.text(S(x + pw + 22, 284), pct(p), font=font(40, True), fill=col)
     rows = [(F["zone"], "%s – %s" % (money(tr["zone"][0], False), money(tr["zone"][1], False)), C["yellow"]),
             (F["sl"], money(tr["sl"], False), C["red"]), (F["tp1"], money(tr["tp1"], False), C["mint"]), (F["tp2"], money(tr["tp2"], False), C["mint"]),
-            (F["rr"], "1 : 1.5  /  1 : 3", C["text"])]
+            (F["rr"], "1 : %g  /  1 : %g" % tuple(tr.get("rr") or (1.5, 3)), C["text"])]
     y = 350
     for k, v, vc in rows:
         d.text(S(x, y), k, font=font(20), fill=C["muted"])

@@ -37,8 +37,25 @@ HZ = {
 FUT_RULE = os.environ.get("TG_FUT_RULE", "pullback")
 GAP_MS = int(float(os.environ.get("TG_FUT_GAP_H") or 2) * 3600 * 1000)      # эки фьючерс сигналынын ортосу (түн ортосундагы топтолуу болбосун)
 SAME_SYM_MS = 8 * 3600 * 1000                                               # ошол эле монета — жабылгандан 8 саат өтпөй кайра жок
+# 13.12 автор: «VIP'те фьючерс боюнча минус көп». Кайра текшерүү (комиссия 0.1% ичинде, тирүү эреже кайталанды):
+#   мурунку (стоп 1–2.5 ATR, TP 1R/2R, 8 саат): BingX 89 күн ≈ 0R/соода, Binance 267 күн −0.05R; 04–13.12: 9 соода, 2 плюс / 7 минус —
+#   стоп 15 мүнөттүк «ызы-чуудан» эле урулат.
+#   жаңы (стоп = 3 ATR, TP 1.5R/3R, 24 саат): BingX +0.18R (45 соода), Binance +0.07R (149 соода), эки жарымында тең плюс,
+#   10 айдын 7си плюс. Кепилдик эмес: 04–13.12 бул параметрлер менен да 4 соода, 4 минус болмок.
+#   Мурункуга кайтаруу: TG_FUT_SL_ATR=0 TG_FUT_TP=1,2 TG_FUT_HOLD_H=8
+def _tp(v):
+    try:
+        a, b = [float(x) for x in (v or "").split(",")]
+        return a, b
+    except ValueError:
+        return 1.5, 3.0
+
+
 if FUT_RULE == "pullback":
-    HZ["short"].update(tp1=1.0, tp2=2.0, limit=2000, min_conf=0.55)   # 2000 шам: EMA800 туруктуу болсун
+    _t1, _t2 = _tp(os.environ.get("TG_FUT_TP") or "1.5,3")
+    HZ["short"].update(tp1=_t1, tp2=_t2, limit=2000, min_conf=0.55,            # 2000 шам: EMA800 туруктуу болсун
+                       sl_atr=float(os.environ.get("TG_FUT_SL_ATR") or 3),     # стоп = 3 ATR (0 — мурунку 1–2.5 ATR)
+                       hold=int(float(os.environ.get("TG_FUT_HOLD_H") or 24) * 3600))
 if os.environ.get("TG_FUT_MID", "0") != "1":   # 30.11 автор: «азыраак сигнал». Орто мөөнөт бэктестте ≈0 (+0.03R, 500 күн) — өчүк; күйгүзүү: TG_FUT_MID=1
     HZ.pop("mid")
 NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB", "DOGE": "Dogecoin", "ADA": "Cardano",
@@ -80,7 +97,7 @@ TX = {
         "h_short": "ФЬЮЧЕРС · КЫСКА МӨӨНӨТ", "h_mid": "ФЬЮЧЕРС · ОРТО МӨӨНӨТ",
         "long": "ЛОНГ (өсүүгө)", "short": "ШОРТ (түшүүгө)",
         "zone": "Кирүү зонасы", "sl": "Стоп-лосс", "tp1": "Тейк-профит 1", "tp2": "Тейк-профит 2",
-        "rr": "Тобокелдик/пайда", "valid": "Жарактуу", "tf_short": "15 мүн шамдар · 8 саатка чейин", "tf_mid": "4 саат шамдар · 4 күнгө чейин",
+        "rr": "Тобокелдик/пайда", "valid": "Жарактуу", "tf_short": "15 мүн шамдар · {h} саатка чейин", "tf_mid": "4 саат шамдар · 4 күнгө чейин",
         "prob": "ыктымалдык", "model": "Модель: тест {a} / жөнөкөй {b}",
         "risk": "Плечо 1–3x · бир соодага депозиттин 1–2%",
         "r_tp1": "🎯 TP1 алынды · стоп кирүү баасына (безубыток) жылдырылды",
@@ -92,7 +109,7 @@ TX = {
         "h_short": "ФЬЮЧЕРС · КРАТКОСРОК", "h_mid": "ФЬЮЧЕРС · СРЕДНЕСРОК",
         "long": "ЛОНГ (на рост)", "short": "ШОРТ (на падение)",
         "zone": "Зона входа", "sl": "Стоп-лосс", "tp1": "Тейк-профит 1", "tp2": "Тейк-профит 2",
-        "rr": "Риск/прибыль", "valid": "Действует", "tf_short": "свечи 15 мин · до 8 часов", "tf_mid": "свечи 4 часа · до 4 дней",
+        "rr": "Риск/прибыль", "valid": "Действует", "tf_short": "свечи 15 мин · до {h} часов", "tf_mid": "свечи 4 часа · до 4 дней",
         "prob": "вероятность", "model": "Модель: тест {a} / угадывание {b}",
         "risk": "Плечо 1–3x · на сделку 1–2% депозита",
         "r_tp1": "🎯 TP1 взят · стоп перенесён в безубыток (цена входа)",
@@ -259,6 +276,8 @@ def analyze_pullback(sym, hz):
     lb = cs[-cfg["sl_lb"]:]
     sl = (min(c["low"] for c in lb) - 0.2 * a) if d > 0 else (max(c["high"] for c in lb) + 0.2 * a)
     dist = min(max(abs(last - sl), 1.0 * a), 2.5 * a)
+    if cfg.get("sl_atr"):                       # 13.12: туруктуу кенен стоп — 15 мүн ызы-чуусу урбасын
+        dist = cfg["sl_atr"] * a
     t1, t2 = cfg.get("tp1", 1.5), cfg.get("tp2", 3.0)
     row.update({"dir": d, "kind": "pullback", "entry": rnd(last), "zone": [rnd(last - 0.25 * a), rnd(last + 0.25 * a)], "sl": rnd(last - d * dist),
                 "tp1": rnd(last + d * t1 * dist), "tp2": rnd(last + d * t2 * dist), "rr": [t1, t2],
@@ -348,6 +367,13 @@ def scan(hz, skip=()):
 
 
 # ---------------------------------------------------------------- тексттер
+def hold_h(tr):
+    """Сигналдын мөөнөтү саат менен (tEnd − t0; эски соодалар үчүн — азыркы HZ)."""
+    if tr.get("tEnd") and tr.get("t0"):
+        return int(round((tr["tEnd"] - tr["t0"]) / 3600000))
+    return int(round(HZ.get(tr.get("hz"), HZ.get("short", {"hold": 8 * 3600}))["hold"] / 3600))
+
+
 def money(x):
     return S.money(x, False)
 
@@ -370,7 +396,7 @@ def msg_signal(tr, lang):
              "✅ %s: <b>%s</b>" % (e(L["tp1"]), money(tr["tp1"])),
              "🏆 %s: <b>%s</b>" % (e(L["tp2"]), money(tr["tp2"])),
              "⚖️ %s: 1 : %g / 1 : %g · %s %.2f%%" % (e(L["rr"]), (tr.get("rr") or [1.5, 3])[0], (tr.get("rr") or [1.5, 3])[1], e(L["sl"]).lower(), risk / tr["entry"] * 100),
-             "⏱ %s" % e(L["tf_" + tr["hz"]]),
+             "⏱ %s" % e(L["tf_" + tr["hz"]].format(h=hold_h(tr))),
              "🧠 " + e(L["model"].format(a=S.pct(tr["acc"]), b=S.pct(tr["bl"]))),
              S.LINE, "⚙️ %s" % e(L["risk"]), hashtag(tr["sym"])]
     return "\n".join(lines)
