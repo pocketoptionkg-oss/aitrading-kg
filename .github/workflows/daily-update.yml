@@ -21,7 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -49,9 +49,18 @@ jobs:
 
       - name: ИИ-обзор
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 1 * * *'
+        continue-on-error: true   # ИИ-пост чыкпай калса да (API, сандар текшерүүсү) калган маалымат коммит болот
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python tools/ai_posts.py
+
+      - name: Сигналдарды текшерүү (walk-forward → calib.json)
+        # Күнүнө бир жолу: модель тарыхта кандай иштегенин текшерет; сайт ok=false болгон жуп/экспирацияны жашырат.
+        # Ката болсо же маалымат аз болсо — эски calib.json калат. Ушул эле коммитке кирет (өзүнчө коммит жок).
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 1 * * *'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python tools/calibrate_signals.py
 
       - name: Commit
         run: |
@@ -62,5 +71,12 @@ jobs:
             echo "Өзгөрүү жок"
           else
             git commit -m "data: daily update $(date -u +%F)"
-            git push
+            # Прогон узун (текшерүү ~10 мүн) — ортодо main жаңырса, push четке кагылбасын: rebase кылып, 3 жолу аракет
+            ok=0
+            for i in 1 2 3; do
+              if git pull --rebase origin "${GITHUB_REF_NAME}" && git push; then ok=1; break; fi
+              git rebase --abort 2>/dev/null || true
+              sleep 5
+            done
+            [ "$ok" = 1 ]
           fi

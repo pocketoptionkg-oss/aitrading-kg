@@ -906,6 +906,7 @@ html.no-scroll .mcta { display: none; }
 .sig-ring .bg { stroke: rgba(255, 255, 255, 0.08); }
 .sig-ring .fg { stroke: var(--yellow); stroke-linecap: round; transition: stroke-dashoffset 0.5s linear; }
 .sig-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 0.92rem/1 var(--font-head); font-variant-numeric: tabular-nums; }
+.sig-ring b.long { font-size: 0.7rem; }   /* 13.12: 1:59:59 — саат менен экспирация */
 .sig-entry { font: 800 1.15rem/1.3 var(--font-head); font-variant-numeric: tabular-nums; }
 .sig-status { margin: 6px 0 0; font: 700 0.95rem/1.4 var(--font-head); color: var(--muted); }
 .sig-status.up { color: var(--mint); }

@@ -57,7 +57,7 @@
     "</svg>";
 
   /* ---------- Негизги бөлүмдөр: сол жактагы тилке (ПК), ылдыйкы панель жана «Баары» (телефон) ---------- */
-  var SIGNALS_URL = "forecast.html?s=FX_EURUSD&exp=1";
+  var SIGNALS_URL = "forecast.html?s=FX_EURUSD&exp=5";
   var SECTIONS = [
     { id: "forecast", href: "forecast.html", icon: "i-ai", k: "rail.ai", kg: "ИИ-анализ", cls: "is-ai" },
     { id: "signals", href: SIGNALS_URL, icon: "i-star", k: "rail.signals", kg: "Сигналдар" },
@@ -108,7 +108,7 @@
     '<nav class="nav" id="nav" aria-label="Навигация" data-i18n-attr="aria-label:a.nav">' +
     '<a href="forecast.html" data-nav="forecast" class="nav-ai" data-i18n="nav.forecast">ИИ-анализ</a>' +
     '<a href="trends.html" data-nav="trends" class="nav-hot" data-i18n="nav.trends">Тренддер</a>' +
-    '<a href="' + "forecast.html?s=FX_EURUSD&amp;exp=1" + '" data-nav="signals" class="nav-sig" data-i18n="rail.signals">Сигналдар</a>' +
+    '<a href="' + "forecast.html?s=FX_EURUSD&amp;exp=5" + '" data-nav="signals" class="nav-sig" data-i18n="rail.signals">Сигналдар</a>' +
     '<a href="news.html" data-nav="news" data-i18n="nav.news">Жаңылыктар</a>' +
     '<a href="learn.html" data-nav="learn" data-i18n="nav.learn">Окуу</a>' +
     "</nav>" +

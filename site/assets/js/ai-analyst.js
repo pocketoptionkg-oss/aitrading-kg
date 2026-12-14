@@ -23,8 +23,75 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function sfx(n) { if (window.AIVOICE && AIVOICE.sfx) AIVOICE.sfx(n); }
 
+  /* 13.12: Forex бөлүмү — 28 валюта жубу + алтын жана күмүш (металлдар мурун жашырылчу). Экспирация 3 мүнөттөн 4 саатка чейин. */
+  var EXPS = [3, 5, 15, 30, 60, 120, 240];
+  var EXP_MIN = 3, EXP_MAX = 240;
+  function clampExp(v) { return Math.max(EXP_MIN, Math.min(EXP_MAX, Math.round(+v || 5))); }
+  /* 90 → «1 саат 30 мүнөт», 240 → «4 саат», 15 → «15 мүнөт» */
+  function expTxt(m) {
+    var h = Math.floor(m / 60), r = m % 60;
+    return (h ? h + " " + T("aia.hr") : "") + (h && r ? " " : "") + (r ? r + " " + T("aia.min") : "");
+  }
+  function expShort(m) { return m >= 60 && m % 60 === 0 ? (m / 60) + T("aia.hn") : m + T("aia.mn"); }
+  /* ИИнин күндөлүк өзүн-өзү текшерүүсү (calib.json): ар бир жуп × экспирация, крипто — 1 саат */
+  var CAL = null;
+  function calOf(base, exp) {
+    if (!CAL || !base) return null;
+    if (base.indexOf("FX_") === 0) { var f = CAL.fx && CAL.fx[base.slice(3)]; return (f && f[String(exp)]) || null; }
+    var b = CAL.bx && CAL.bx[base];
+    return (b && b["60"]) || null;
+  }
+  /* Текшерүүнүн жыйынтыгы (автордун чечими 14.12): weak — 10 жана көп текшерилген сигналдын 50% же азы туура → жашырабыз;
+     good — 10+ жана 50%дан жогору; few — текшерилгени аз (сигнал белги менен көрсөтүлөт). */
+  function calSt(cal) {
+    if (!cal || !isFinite(cal.n) || !isFinite(cal.hit)) return null;
+    if (cal.st === "good" || cal.st === "weak" || cal.st === "few") return cal.st;
+    return cal.n >= 10 ? (cal.hit > 0.5 ? "good" : "weak") : "few";
+  }
+  /* Сигнал эрежеси: модель тестте жөнөкөй болжолдон жакшы (edge > 1%) жана ыктымалдык босогодон өйдө.
+     Босогону күндөлүк текшерүү тандайт (good болсо; башка учурда 55%). weak — сигнал жок. */
+  function judge(ml, cal) {
+    var edge = ml.acc - ml.base, st = calSt(cal), thr = st === "good" && cal.thr >= 0.55 && cal.thr < 0.9 ? cal.thr : 0.55;
+    if (st === "weak") return { edge: edge, dir: 0, off: true, thr: thr };
+    return { edge: edge, dir: edge > 0.01 ? (ml.p >= thr ? 1 : ml.p <= 1 - thr ? -1 : 0) : 0, thr: thr };
+  }
+  function calLine(cal) {
+    var st = calSt(cal);
+    if (!st) return T("aia.cal_none");
+    if (st === "few") return cal.n ? fmt(T("aia.cal_few"), { h: pct(cal.hit), n: cal.n }) : T("aia.cal_zero");
+    return fmt(T(st === "good" ? "aia.cal_ok" : "aia.cal_bad"), { h: pct(cal.hit), n: cal.n });
+  }
+  /* Forex: экспирацияга чейин рынок жабылабы (жума 17:00 NY; алтын/күмүш — күн сайын 17:00–18:00 NY) — анда сигнал жок */
+  function fxShut(base, exp) {
+    if (!base || base.indexOf("FX_") !== 0) return false;
+    var code = base.replace("FX_", ""), now = Date.now(), end = now + exp * 60000;
+    return AIENG.closedWithin ? AIENG.closedWithin(code, now, end) : !!(AIENG.fxClosed && AIENG.fxClosed(end));
+  }
+  function sigJudge(ml, cal, base, exp) {
+    var j = judge(ml, cal);
+    if (fxShut(base, exp)) { j.dir = 0; j.closing = true; }
+    return j;
+  }
+  /* Күндөлүк текшерүү ушул маалыматка тиешелүүбү: Forex — Yahoo шамдары (текшерүү Yahoo боюнча), BingX — 1 саат */
+  function calFor(d, base, exp) {
+    if (!d) return null;
+    if (base.indexOf("FX_") === 0) {
+      if (d.source !== "live") return null;
+      var c = calOf(base, exp);
+      if (d.provider === "Yahoo") return c;
+      // Yahoo жооп бербей Kraken/Binance'тен келсе: босогосу жана «текшерүү» сабы колдонулбайт,
+      // бирок «доказанно слабая» жуп (≥10 текшерүү, ≤50%) баары бир жашырылат
+      return calSt(c) === "weak" ? c : null;
+    }
+    return d.tf === "1h" ? calOf(base, exp) : null;
+  }
+  function calTag(x) {   // ⭐ тизмесиндеги кичине сап
+    var st = calSt(x.cal);
+    return st === "good" ? fmt(T("aia.best_cal"), { h: pct(x.cal.hit), n: x.cal.n }) : st === "few" ? fmt(T("aia.best_few"), { n: x.cal.n })
+      : fmt(T("aia.best_acc"), { a: pct(x.acc), b: pct(x.bl) });
+  }
+
   /* Үн — негизги учурларда гана (автордун кыска фразалары): калган кадамдар үнсүз */
-  var NOT_BINODEX = { XAUUSD: 1, XAGUSD: 1 };   // металлдар BinoDex'те жок — BinoDex бөлүмүндө көрсөтүлбөйт
   var VOICE_KEYS = { hello: 1, load: 1, err: 1, sig_up: 1, sig_dn: 1, sig_none: 1, res_win: 1, res_loss: 1, locked: 1, done_up: 1, done_dn: 1, done_flat: 1 };
 
   function Analyst(root) {
@@ -57,8 +124,8 @@
       '<div class="aia-pop" hidden><input class="aia-search" type="search" autocomplete="off"><div class="aia-list" role="listbox"></div></div></div>' +
       '<div class="aia-tf">' + TFS.map(function (t) { return '<button type="button" data-tf="' + t[0] + '" data-k="' + t[1] + '"></button>'; }).join("") + "</div>" +
       '<div class="aia-exp" hidden><span class="aia-exp-l" data-k="aia.exp"></span>' +
-      [1, 3, 5, 15].map(function (m) { return '<button type="button" data-exp="' + m + '">' + m + '<small data-k="aia.mn"></small></button>'; }).join("") +
-      '<label class="aia-expn"><input type="number" min="1" max="240" step="1" value="2" aria-label="N"><small data-k="aia.mn"></small></label>' +
+      EXPS.map(function (m) { return '<button type="button" data-exp="' + m + '">' + (m >= 60 ? m / 60 + '<small data-k="aia.hn"></small>' : m + '<small data-k="aia.mn"></small>') + "</button>"; }).join("") +
+      '<label class="aia-expn"><input type="number" min="' + EXP_MIN + '" max="' + EXP_MAX + '" step="1" value="10" aria-label="N"><small data-k="aia.mn"></small></label>' +
       '<button type="button" class="aia-auto" aria-pressed="false"><span data-k="aia.auto"></span></button></div>' +
       '<div class="aia-ctl"><button type="button" class="btn btn-ghost btn-sm aia-sound" aria-pressed="false"><span class="aia-sound-ico">🔇</span><span class="aia-sound-txt" data-k="aia.sound"></span></button>' +
       '<button type="button" class="btn btn-mint btn-sm aia-run"><span class="aia-run-ico">▶</span><span data-k="aia.run"></span></button>' +
@@ -131,10 +198,13 @@
       b.addEventListener("click", function () { self.exp = +b.getAttribute("data-exp"); AT.track("signal_exp", { exp: self.exp }); self.start(); });
     });
     var expIn = r.querySelector(".aia-expn input");
-    expIn.addEventListener("change", function () {
-      var v = Math.max(1, Math.min(240, Math.round(+expIn.value || 1)));
+    var applyExp = function () {
+      var v = clampExp(expIn.value);
       expIn.value = v; self.exp = v; AT.track("signal_exp", { exp: v }); self.start();
-    });
+    };
+    // Enter — дароо (маани өзгөрбөсө да); change — маани чындап өзгөргөндө гана (Enter'ден кийин эки жолу иштебесин)
+    expIn.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); applyExp(); } });
+    expIn.addEventListener("change", function () { if (clampExp(expIn.value) !== self.exp) applyExp(); });
     r.querySelector(".aia-auto").addEventListener("click", function () {
       self.auto = !self.auto;
       this.setAttribute("aria-pressed", String(self.auto));
@@ -196,6 +266,8 @@
     });
     AT.onLang(function () { self.texts(); self.refreshSymLabel(); self.updateBell(); self.renderBest(); if (self.res && !self.busy) { if (self.data && self.data.source === "live") self.renderSignal(true); else self.renderResult(); self.fillAgents(); } });
 
+    // Текшерүү файлы биринчи скандан кеч келсе — ⭐ тизмесин жаңы эреже менен кайра түзөбүз
+    if (AIENG.calib) AIENG.calib().then(function (c) { CAL = c; if (c && self.best && !self.best.closed && !self.scanning) self.scanSoon(400); });
     AIENG.bingx().then(function (bx) { self.bx = bx; return AIENG.snapshot(); }).then(function (snap) {
       self.snap = snap;
       self.refreshSymLabel();
@@ -246,17 +318,20 @@
     var bx = this.bx, self = this, hero = this.mode === "hero";
     if (!bx) return [];
     if (this.mkt === "binodex") {
-      return (bx.forex || []).filter(function (f) { return AIENG.hasLive(f.code) && !NOT_BINODEX[f.code]; }).map(function (f) { return "FX_" + f.code; });
+      return (bx.forex || []).filter(function (f) { return AIENG.hasLive(f.code); }).map(function (f) { return "FX_" + f.code; });
     }
-    var pop = POP.filter(function (b) { return self.canUse(b); }).slice(0, hero ? 8 : 16);
-    var grow = (bx.growing || []).map(function (g) { return g.base; }).filter(function (b) { return self.canUse(b); }).slice(0, 6);
-    var stocks = (bx.stocks || []).filter(function (s) { return self.canUse(s.base); }).slice(0, hero ? 4 : 10).map(function (s) { return s.base; });
+    // Дем алышта (жума кеч → жекшемби кеч, Нью-Йорк) акциялар жана алтын соодаланбайт — ⭐ тизмесинде крипто гана (BTC, ETH, SOL…)
+    var wk = !!(AIENG.fxClosed && AIENG.fxClosed());
+    var okB = function (b) { return self.canUse(b) && !(wk && (b === "PAXG" || self.isStock(b))); };
+    var pop = POP.filter(okB).slice(0, hero ? 8 : 16);
+    var grow = (bx.growing || []).map(function (g) { return g.base; }).filter(okB).slice(0, 6);
+    var stocks = wk ? [] : (bx.stocks || []).filter(function (s) { return self.canUse(s.base); }).slice(0, hero ? 4 : 10).map(function (s) { return s.base; });
     return pop.concat(grow, stocks).filter(function (b, i, a) { return a.indexOf(b) === i; });
   };
-  /* Канча убакытта бир жаңыртуу: 1–3 мүн → 60 с, 5–15 мүн → 2 мүн, андан узун → 5 мүн; BingX (1 саат) → 10 мүн */
+  /* Канча убакытта бир жаңыртуу: 3–5 мүн → 60 с, 15 мүн → 2 мүн, 30–60 мүн → 5 мүн, 2–4 саат → 10 мүн; BingX (1 саат) → 10 мүн */
   Analyst.prototype.scanEvery = function () {
     if (this.mkt !== "binodex") return 600000;
-    return this.exp <= 15 ? 60000 : 300000;
+    return this.exp <= 5 ? 60000 : this.exp <= 15 ? 120000 : this.exp <= 60 ? 300000 : 600000;
   };
   Analyst.prototype.scanSoon = function (ms) {
     var self = this;
@@ -271,27 +346,30 @@
     var B = this.best;
     return !!B && B.mkt === this.mkt && (this.mkt !== "binodex" || B.exp === this.exp);
   };
-  Analyst.prototype.rank = function (all, mkt) {
-    // BingX — спот: акча табуу үчүн сатып алуу гана (▲). BinoDex — эки багыт тең (▲ Жогору / ▼ Төмөн).
-    var ok = all.filter(function (x) { return mkt === "binodex" ? x.dir !== 0 : x.dir > 0; });
+  Analyst.prototype.rank = function (all, mkt, exp) {
+    // Forex — эки багыт тең (▲ Жогору / ▼ Төмөн). BingX крипто — 13.12дан эки багыт: ▲ сатып алуу же ▼ шорт (фьючерс);
+    // акция токендери — ▲ гана (спот). Forex: экспирацияга чейин рынок жабылса — тизмеге кирбейт (эски скан болсо да).
+    var self = this;
+    var ok = all.filter(function (x) {
+      if (mkt === "binodex" && fxShut(x.base, exp || self.exp)) return false;
+      return x.dir > 0 || (x.dir < 0 && (mkt === "binodex" || !self.isStock(x.base)));
+    });
     ok.sort(function (a, b) { return Math.abs(b.p - 0.5) - Math.abs(a.p - 0.5) || b.edge - a.edge; });
     return ok.slice(0, 3);
   };
-  function judge(ml) {
-    var edge = ml.acc - ml.base;
-    return { edge: edge, dir: edge > 0.01 ? (ml.p >= 0.55 ? 1 : ml.p <= 0.45 ? -1 : 0) : 0 };
-  }
   Analyst.prototype.scan = function () {
     var self = this, id = ++this.scan_id, mkt = this.mkt, exp = this.exp;
     var list = this.scanCands(), out = [], i = 0;
     clearTimeout(this.scanT);
-    if (mkt === "binodex" && AIENG.fxClosed && AIENG.fxClosed()) {   // дем алыш: валюта рыногу жабык
-      this.best = { mkt: mkt, exp: exp, t: Date.now(), n: 0, all: [], top: [], closed: true };
+    var shutNow = mkt === "binodex" && AIENG.fxClosed && AIENG.fxClosed(), shutSoon = mkt === "binodex" && !shutNow && fxShut("FX_EURUSD", exp);
+    if (shutNow || shutSoon) {   // дем алыш: валюта рыногу жабык / жума: экспирацияга чейин жабылат (30 жупту бекер сканерлебейбиз)
+      this.best = { mkt: mkt, exp: exp, t: Date.now(), n: 0, all: [], top: [], closed: true, closing: shutSoon };
       this.renderBest();
+      this.updateBestRow();
       this.scanSoon(600000);
       return;
     }
-    if (!list.length) return;
+    if (!list.length) { this.scanSoon(30000); return; }   // тизме али жүктөлө элек — кийинчерээк кайра
     this.scanning = true;
     this.el.best.setAttribute("data-st", "work");
     this.renderBest();
@@ -303,15 +381,16 @@
       ld.then(function (d) {
         var R = AIENG.analyze(d.candles, { horizon: d.horizon || 1 });
         if (!R.ml) return;
-        var j = judge(R.ml);
-        out.push({ base: b, name: self.nameOf(b), p: R.ml.p, acc: R.ml.acc, bl: R.ml.base, edge: j.edge, dir: j.dir });
+        var cal = calFor(d, b, exp);
+        var j = sigJudge(R.ml, cal, b, exp);   // экспирацияга чейин рынок жабылса — dir 0
+        out.push({ base: b, name: self.nameOf(b), p: R.ml.p, acc: R.ml.acc, bl: R.ml.base, edge: j.edge, dir: j.dir, cal: cal });
       }).catch(function () { /* бул жуп азыр жеткиликсиз — өткөрүп жиберебиз */ }).then(function () {
         setTimeout(next, fx ? 350 : 120);                // FX: Kraken/Yahoo (кэш аркылуу) — тез
       });
     }
     function done() {
       self.scanning = false;
-      self.best = { mkt: mkt, exp: exp, t: Date.now(), n: out.length, all: out, top: self.rank(out, mkt) };
+      self.best = { mkt: mkt, exp: exp, t: Date.now(), n: out.length, all: out, top: self.rank(out, mkt, exp) };
       // Ачык турган активдин жаңы эле чыккан жыйынтыгы — карточка менен ⭐ тизмеси бири-бирине каршы келбесин
       if (!self.busy && self.resT && Date.now() - self.resT < 45000) self.syncBest();
       self.el.best.setAttribute("data-st", "done");
@@ -327,21 +406,24 @@
   Analyst.prototype.syncBest = function () {
     var B = this.best, ml = this.res && this.res.ml, self = this;
     if (!ml || !this.fresh()) return;
-    var j = judge(ml), row = { base: this.base, name: this.nameOf(this.base), p: ml.p, acc: ml.acc, bl: ml.base, edge: j.edge, dir: j.dir };
+    var d = this.data || {}, fx = this.base.indexOf("FX_") === 0;
+    if (fx ? d.source !== "live" : d.tf !== "1h") return;   // ⭐ тизмеси: Forex — жандуу шамдар, BingX — 1 саат
+    var cal = calFor(d, this.base, this.exp), j = sigJudge(ml, cal, this.base, this.exp);
+    var row = { base: this.base, name: this.nameOf(this.base), p: ml.p, acc: ml.acc, bl: ml.base, edge: j.edge, dir: j.dir, cal: cal };
     var all = B.all.filter(function (x) { return x.base !== self.base; });
     if (this.scanCands().indexOf(this.base) >= 0) all.push(row);
     B.all = all;
     B.n = all.length;
-    B.top = this.rank(all, B.mkt);
+    B.top = this.rank(all, B.mkt, B.exp);
     this.renderBest();
   };
-  function dirTxt(x) { return x.dir > 0 ? "▲ " + T("aia.sig_up") : "▼ " + T("aia.sig_dn"); }
+  function dirTxt(x) { return x.dir > 0 ? "▲ " + T("aia.sig_up") : "▼ " + T("aia.sig_dn") + (x.base && x.base.indexOf("FX_") !== 0 ? " · " + T("aia.short") : ""); }
   /* ⭐ тизмеси бир эле учурда бир нече багыт көрсөтөт — доступ ачык болгондо гана (access.js) */
   function gateLocked() { return !!window.ATGate && window.ATGate.state() !== "open"; }
   function dirP(x) { return pct(x.dir > 0 ? x.p : 1 - x.p); }
   Analyst.prototype.renderBest = function () {
     var B = this.best, el = this.el, self = this, fresh = this.fresh(), fx = this.mkt === "binodex";
-    el.bestH.textContent = fx ? fmt(T("aia.best_t_fx"), { m: this.exp }) : T("aia.best_t");
+    el.bestH.textContent = fx ? fmt(T("aia.best_t_fx"), { m: expTxt(this.exp) }) : T("aia.best_t");
     el.bestMeta.textContent = fresh ? fmt(T("aia.best_meta"), { n: B.n, t: hm(B.t) }) + (this.scanning ? " · ↻" : "") : "";
     if (!fresh) {
       el.bestList.innerHTML = '<p class="best-wait"><i class="best-spin" aria-hidden="true"></i>' + esc(fmt(T("aia.best_scan"), { n: this.scanCands().length || "…" })) + "</p>";
@@ -349,7 +431,7 @@
     }
     var moreBtn = '<button type="button" class="btn btn-ghost btn-sm best-more" style="margin:8px 0 4px" data-more' + (this.scanning ? " disabled" : "") + ">🔎 " + esc(T("aia.best_more")) + "</button>";
     if (B.closed) {
-      el.bestList.innerHTML = '<p class="best-none">🌙 ' + esc(T("aia.best_closed")) + "</p>";
+      el.bestList.innerHTML = '<p class="best-none">🌙 ' + esc(T(B.closing ? "aia.best_closing" : "aia.best_closed")) + "</p>" + closedGo();
       return;
     }
     if (!B.top.length) {
@@ -376,15 +458,22 @@
         '<span class="best-name"><b>' + esc(x.name) + "</b>" + (k === 0 ? '<small>' + esc(T(fx ? "aia.best_buy_fx" : "aia.best_buy")) + "</small>" : "") + "</span>" +
         '<span class="best-dir">' + esc(lk ? window.ATGate.bestLock() : dirTxt(x)) + "</span>" +
         '<span class="best-p">' + (lk ? "🔒" : dirP(x)) + "</span>" +
-        '<small class="best-acc">' + esc(fmt(T("aia.best_acc"), { a: pct(x.acc), b: pct(x.bl) })) + "</small>" +
+        '<small class="best-acc">' + esc(calTag(x)) + "</small>" +
         (cur ? '<small class="best-cur">' + esc(T("aia.best_open")) + "</small>" : '<span class="best-go" aria-hidden="true">→</span>') +
         "</button>";
-    }).join("") + moreBtn + '<p class="best-note">' + esc(T("aia.best_note")) + "</p>";
+    }).join("") + moreBtn +
+      (!fx && B.top.some(function (x) { return x.dir < 0; }) ? '<p class="best-note">' + esc(T("aia.bx_short_note")) + "</p>" : "") +
+      '<p class="best-note">' + esc(T("aia.best_note")) + (CAL && CAL.updated ? " " + esc(fmt(T("aia.cal_upd"), { d: String(CAL.updated).slice(0, 10) })) : "") + "</p>";
   };
+  /* Дем алышта Forex жабык — крипто (BingX) 24/7 иштейт: ошого өтүү баскычы */
+  function closedGo() {
+    return '<button type="button" class="btn btn-ghost btn-sm best-more" style="margin:8px 0 4px" data-pick="BTC">🪙 ' + esc(T("aia.closed_go")) + " →</button>";
+  }
   /* Сигнал/прогноз карточкасынын аталышынын астындагы «⭐ эң мыкты» сабы */
   Analyst.prototype.bestRow = function () {
     var B = this.best, top = this.fresh() && B.top[0];
     if (!this.fresh()) return '<div class="sig-best wait" data-bestrow><i aria-hidden="true">⭐</i><span>' + esc(T("aia.best_scan_s")) + "</span></div>";
+    if (B.closed) return '<button type="button" class="sig-best go" data-bestrow data-pick="BTC"><i aria-hidden="true">🌙</i><span>' + esc(T(B.closing ? "aia.best_closing_s" : "aia.best_closed_s")) + "</span><em>" + esc(T("aia.closed_go")) + " →</em></button>";
     if (!top) return '<div class="sig-best none" data-bestrow><i aria-hidden="true">⭐</i><span>' + esc(T(this.mkt === "binodex" ? "aia.best_none_s_fx" : "aia.best_none_s")) + "</span></div>";
     var lk = gateLocked(), dtx = lk ? "🔒" : esc(dirTxt(top)) + " " + dirP(top), dcls = lk ? "gt-locked" : top.dir > 0 ? "up" : "down";
     if (top.base === this.base) return '<div class="sig-best me ' + dcls + '" data-bestrow><i aria-hidden="true">⭐</i><span>' + esc(fmt(T("aia.best_me"), { n: B.n })) + "</span><b>" + dtx + "</b></div>";
@@ -405,7 +494,7 @@
     }
     try { localStorage.setItem(LAST_NTF, JSON.stringify({ key: key, t: now })); } catch (e) { /* */ }
     AT.notify("⭐ " + top.name + " · " + dirTxt(top) + " · " + dirP(top),
-      (fx ? "Forex · " + B.exp + " " + T("aia.min") : "BingX · " + T("aia.h_1h")) + " · " + fmt(T("aia.best_acc"), { a: pct(top.acc), b: pct(top.bl) }) + ". " + T("ntf.honest"),
+      (fx ? "Forex · " + expTxt(B.exp) : "BingX · " + T("aia.h_1h")) + " · " + calTag(top) + ". " + T("ntf.honest"),
       "forecast.html?s=" + encodeURIComponent(top.base) + (fx ? "&exp=" + B.exp : ""), "aitrading-best");
   };
 
@@ -452,7 +541,8 @@
     this.agent("levels", "done", "S " + short(R.levels.support && R.levels.support.price) + " · R " + short(R.levels.resistance && R.levels.resistance.price), 0);
     this.agent("vol", "done", I.vol.v == null ? "—" : (I.vol.v >= 1 ? "+" : "") + Math.round((I.vol.v - 1) * 100) + "%", 0);
     this.agent("ml", "done", R.ml ? pct(p) + " ▲" : "—", p >= 0.55 ? 1 : p <= 0.45 ? -1 : 0);
-    this.agent("signal", "done", "▲" + pct(p) + " ▼" + pct(1 - p), p >= 0.55 ? 1 : p <= 0.45 ? -1 : 0);
+    // «Сигнал» картасы — карточкадагы акыркы чечим (жашырылган/жабылуучу/босогодон төмөн сигнал боёлбойт), script() менен бирдей
+    this.agent("signal", "done", "▲" + pct(p) + " ▼" + pct(1 - p), this.verdictDir || 0);
   };
 
   /* ---------- Актив тандоо ---------- */
@@ -467,6 +557,7 @@
     if (b === "PAXG") return T("aia.gold");
     return b;
   };
+  Analyst.prototype.isStock = function (b) { return !!this.bx && (this.bx.stocks || []).some(function (s) { return s.base === b; }); };
   Analyst.prototype.isSnap = function (b) { return !!this.bx && AIENG.source(this.bx, b) !== "binance"; };
   Analyst.prototype.canUse = function (b) { return !!this.bx && !!AIENG.source(this.bx, b) && (b.indexOf("FX_") !== 0 || !!this.fxOf(b)); };
   Analyst.prototype.refreshSymLabel = function () {
@@ -486,8 +577,8 @@
     this.root.querySelector(".aia-exp").hidden = !live;
     this.root.querySelectorAll(".aia-exp [data-exp]").forEach(function (b) { b.setAttribute("aria-pressed", String(+b.getAttribute("data-exp") === self.exp)); });
     var ei = this.root.querySelector(".aia-expn");
-    ei.classList.toggle("on", [1, 3, 5, 15].indexOf(this.exp) < 0);
-    if ([1, 3, 5, 15].indexOf(this.exp) < 0) ei.querySelector("input").value = this.exp;
+    ei.classList.toggle("on", EXPS.indexOf(this.exp) < 0);
+    if (EXPS.indexOf(this.exp) < 0) ei.querySelector("input").value = this.exp;
   };
   Analyst.prototype.togglePop = function (open) {
     var p = this.el.pop;
@@ -501,7 +592,7 @@
     var stockSet = {}; stocks.forEach(function (b) { stockSet[b] = 1; });
     var groups;
     if (this.mkt === "binodex") {
-      var fx = (bx.forex || []).filter(function (f) { return !NOT_BINODEX[f.code]; }).map(function (f) { return "FX_" + f.code; });
+      var fx = (bx.forex || []).map(function (f) { return "FX_" + f.code; });
       groups = [["aia.g_fx", fx.filter(function (b) { return !/^FX_X(AU|AG)/.test(b); })], ["aia.g_metal", fx.filter(function (b) { return /^FX_X(AU|AG)/.test(b); })]];
     } else {
       var crypto = (bx.binance || []).concat(bx.kfiles || []).filter(function (b) { return !stockSet[b]; });
@@ -658,6 +749,10 @@
     this.el.result.hidden = true;
     this.el.msg.hidden = true;
     this.refreshSymLabel();
+    // Рынок же экспирация алмашты — эски сканды токтотобуз (бекер суроо-талап жибербесин)
+    var sKey = this.mkt + ":" + (this.mkt === "binodex" ? this.exp : "1h");
+    // scanKey'ди да тазалайбыз: кайсы анализ акыркы бүтсө, ошол сканды кайра пландайт (5→15→5 басылса да сканер токтоп калбасын)
+    if (this.scanKey && this.scanKey !== sKey) { this.scan_id++; this.scanning = false; clearTimeout(this.scanT); this.scanKey = null; this.el.best.setAttribute("data-st", "idle"); }
     FX = this.base.indexOf("FX_") === 0;
     var name = this.nameOf(this.base), symTxt = FX ? name : name !== this.base ? name + " (" + this.base + ")" : this.base + "/USDT";
     var tf = this.isSnap(this.base) ? "1h" : this.tf;
@@ -674,7 +769,9 @@
     this.say(fmt(T("aia.s_load"), { s: symTxt }));
     this.speak("load");
 
-    return Promise.all([loader, arrive]).then(function (all) {
+    // Күндөлүк текшерүүнүн файлы (calib.json) биринчи анализден мурун жүктөлсүн — 3 секунддан ашык күтпөйбүз
+    var calW = AIENG.calib ? Promise.race([AIENG.calib().then(function (c) { CAL = c; }), sleep(3000)]) : null;
+    return Promise.all([loader, arrive, calW]).then(function (all) {
       if (!alive()) return;
       var d = all[0];
       self.data = d;
@@ -866,12 +963,14 @@
       var pp = R.ml ? R.ml.p : 0.5;
       self.agent("signal", "work");
       return wait(350).then(function () {
-        self.agent("signal", "done", "▲" + pct(pp) + " ▼" + pct(1 - pp), pp >= 0.55 ? 1 : pp <= 0.45 ? -1 : 0);
         if (self.data.source === "live") self.renderSignal(); else self.renderResult();
+        // «Сигнал» картасы жана үн — карточкадагы акыркы чечим менен бирдей (жашырылган/жабылуучу сигнал «▲» деп айтылбасын)
+        var vd = self.verdictDir || 0;
+        self.agent("signal", "done", "▲" + pct(pp) + " ▼" + pct(1 - pp), vd);
         self.el.result.hidden = false;
         sfx("done");
         self.say(T("aia.s_done"));
-        if (!self.data || self.data.source !== "live") self.speak(pp >= 0.55 ? "done_up" : pp <= 0.45 ? "done_dn" : "done_flat");
+        if (!self.data || self.data.source !== "live") self.speak(vd > 0 ? "done_up" : vd < 0 ? "done_dn" : "done_flat");
         var rb = self.box(self.el.result);
         return sp.moveTo(rb.x + rb.w - 40, rb.y + 26).then(function () { sp.burst(10, 70); });
       });
@@ -883,14 +982,26 @@
   function sigLoad() { try { return JSON.parse(localStorage.getItem(SIG_KEY) || "[]"); } catch (e) { return []; } }
   function sigSave(a) { try { localStorage.setItem(SIG_KEY, JSON.stringify(a.slice(-60))); } catch (e) { /* */ } }
   function hms(ms) { var d = new Date(ms); return d.toLocaleTimeString("ru-RU", { timeZone: "Asia/Bishkek", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
-  function mmss(ms) { ms = Math.max(0, ms); var m = Math.floor(ms / 60000), s2 = Math.floor(ms % 60000 / 1000); return (m < 10 ? "0" : "") + m + ":" + (s2 < 10 ? "0" : "") + s2; }
+  function mmss(ms) {   // 04:59, 1:59:59
+    var t = Math.floor(Math.max(0, ms) / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s2 = t % 60;
+    return (h ? h + ":" : "") + (m < 10 ? "0" : "") + m + ":" + (s2 < 10 ? "0" : "") + s2;
+  }
 
   Analyst.prototype.renderSignal = function (redraw) {
     var self = this, R = this.res, ml = R.ml, d = this.data, code = this.base.replace("FX_", "");
-    var p = ml ? ml.p : 0.5, edge = ml ? (ml.acc - ml.base) : -1;
-    var dir = edge > 0.01 ? (p >= 0.55 ? 1 : p <= 0.45 ? -1 : 0) : 0;
-    var last = this.cs[this.cs.length - 1].close;
-    if (!redraw) this.sig = { id: Date.now(), code: code, name: this.nameOf(this.base), exp: this.exp, dir: dir, p: p, entry: last, t0: Date.now(), tEnd: Date.now() + this.exp * 60000, res: null, exit: null };
+    var p = ml ? ml.p : 0.5, cal, J, edge, dir, closing;
+    if (!redraw || !this.sig) {   // чечим бир жолу кабыл алынат: кайра тартканда (тил, жыйынтык) убакыт/calib өзгөрсө да ошол бойдон
+      cal = calFor(d, this.base, this.exp);
+      J = ml ? sigJudge(ml, cal, this.base, this.exp) : { edge: -1, dir: 0 };
+      edge = J.edge; dir = J.dir; closing = !!J.closing;   // жума / металл тыныгуусу: рынок экспирацияга чейин жабылат
+      var last = this.cs[this.cs.length - 1].close;
+      this.sig = { id: Date.now(), code: code, name: this.nameOf(this.base), exp: this.exp, dir: dir, p: p, entry: last, t0: Date.now(), tEnd: Date.now() + this.exp * 60000, res: null, exit: null,
+        prov: d.provider || "", closing: closing, off: !!J.off, edge: edge, cal: cal || null };
+      redraw = false;
+    } else {
+      dir = this.sig.dir; closing = this.sig.closing; edge = this.sig.edge; cal = this.sig.cal; J = { edge: edge, dir: dir, off: this.sig.off };
+    }
+    this.verdictDir = dir;
     // Доступ: 2 акысыз сигнал, андан ары — катталуу + толуктоо + бот (access.js)
     var gid = "s" + this.sig.id, G = window.ATGate;
     if (dir !== 0 && G && !G.consume(gid)) {
@@ -898,7 +1009,7 @@
       this.auto = false;
       if (!redraw) this.speakNow("locked");
       this.el.result.innerHTML =
-        '<div class="sig-head"><span class="badge badge-mint">' + esc(T("aia.sig_title")) + '</span><span class="muted">' + esc(this.sig.name) + " · " + this.sig.exp + " " + esc(T("aia.min")) + "</span></div>" +
+        '<div class="sig-head"><span class="badge badge-mint">' + esc(T("aia.sig_title")) + '</span><span class="muted">' + esc(this.sig.name) + " · " + esc(expTxt(this.sig.exp)) + "</span></div>" +
         G.lockHtml(true) + '<div class="aia-actions"><button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.sig_new")) + "</button></div>";
       this.el.result.querySelector(".aia-again").addEventListener("click", function () { self.start(); });
       AT.applyRefLinks();
@@ -910,7 +1021,7 @@
       this.speakNow(dir > 0 ? "sig_up" : dir < 0 ? "sig_dn" : "sig_none");
       // Авто-режимде телефон чөнтөктө болсо — жаңы сигнал жөнүндө билдирме
       if (dir !== 0 && document.hidden && AT.notifyOn()) {
-        AT.notify((dir > 0 ? "▲ " : "▼ ") + this.sig.name + " · " + this.exp + " " + T("aia.min") + " · " + pct(dir > 0 ? p : 1 - p),
+        AT.notify((dir > 0 ? "▲ " : "▼ ") + this.sig.name + " · " + expTxt(this.exp) + " · " + pct(dir > 0 ? p : 1 - p),
           fmt(T("aia.sig_why"), { a: pct(ml.acc), b: pct(ml.base) }),
           "forecast.html?s=FX_" + code + "&exp=" + this.exp, "aitrading-sig");
       }
@@ -918,17 +1029,17 @@
     var sg = this.sig;
     var verdict = dir > 0 ? "▲ " + T("aia.sig_up") : dir < 0 ? "▼ " + T("aia.sig_dn") : "● " + T("aia.sig_none");
     var why = dir !== 0 ? fmt(T("aia.sig_why"), { a: pct(ml.acc), b: pct(ml.base) })
-      : !ml ? T("aia.no_ml") : edge <= 0.01 ? fmt(T("aia.sig_noedge"), { a: pct(ml.acc), b: pct(ml.base) }) : T("aia.sig_weak");
+      : !ml ? T("aia.no_ml") : closing ? T("aia.sig_closing") : J.off ? fmt(T("aia.cal_off"), { h: pct(cal.hit), n: cal.n }) : edge <= 0.01 ? fmt(T("aia.sig_noedge"), { a: pct(ml.acc), b: pct(ml.base) }) : T("aia.sig_weak");
     var hist = sigLoad().filter(function (x) { return x.res !== null; });
     var mine = hist.filter(function (x) { return x.code === code; });
     var stat = function (a) { var w = a.filter(function (x) { return x.res === 1; }).length, l = a.filter(function (x) { return x.res === 0; }).length; return { w: w, l: l, pc: w + l ? Math.round(w / (w + l) * 100) : null }; };
     var sAll = stat(hist.slice(-50)), sMine = stat(mine.slice(-20));
     var rows = sigLoad().slice(-8).reverse().map(function (x) {
       var r = x.res === 1 ? '<b class="up">✓</b>' : x.res === 0 ? '<b class="down">✗</b>' : x.res === 2 ? "<b>=</b>" : x.res === 3 ? "<b>—</b>" : '<b class="wait">…</b>';
-      return "<li>" + r + "<span>" + esc(x.name) + " · " + (x.dir > 0 ? "▲" : "▼") + " · " + x.exp + T("aia.mn") + "</span><small>" + hms(x.t0) + "</small></li>";
+      return "<li>" + r + "<span>" + esc(x.name) + " · " + (x.dir > 0 ? "▲" : "▼") + " · " + esc(expShort(x.exp)) + "</span><small>" + hms(x.t0) + "</small></li>";
     }).join("");
     this.el.result.innerHTML =
-      '<div class="sig-head"><span class="badge badge-mint">' + esc(T("aia.sig_title")) + '</span><span class="muted">' + esc(sg.name) + " · " + sg.exp + " " + esc(T("aia.min")) + '</span><span class="sig-prov">' + esc(d.provider || "") + " · " + esc(T("aia.live")) + "</span></div>" +
+      '<div class="sig-head"><span class="badge badge-mint">' + esc(T("aia.sig_title")) + '</span><span class="muted">' + esc(sg.name) + " · " + esc(expTxt(sg.exp)) + '</span><span class="sig-prov">' + esc(d.provider || "") + " · " + esc(T("aia.live")) + "</span></div>" +
       this.bestRow() + (G ? G.freeChip(gid) : "") +
       '<div class="sig-main">' +
       '<div class="sig-verdict ' + (dir > 0 ? "up" : dir < 0 ? "down" : "flat") + '">' + esc(verdict) + "</div>" +
@@ -938,6 +1049,7 @@
       '<div class="aia-pbar"><span class="up" style="width:' + (p * 100).toFixed(0) + '%">▲ ' + pct(p) + '</span><span class="down" style="width:' + ((1 - p) * 100).toFixed(0) + '%">▼ ' + pct(1 - p) + "</span></div>" +
       '<p class="sig-status" data-st>' + esc(dir === 0 ? "" : T("aia.sig_wait")) + "</p>" +
       '<p class="aia-honest">' + esc(why) + "</p>" +
+      (J.off || (!cal && dir === 0) ? "" : '<p class="aia-honest aia-cal">📊 ' + esc(calLine(cal)) + "</p>") +
       '<div class="sig-stats"><span>' + esc(T("aia.sig_pair")) + ": <b>" + (sMine.pc === null ? "—" : "✓" + sMine.w + " ✗" + sMine.l + " (" + sMine.pc + "%)") + "</b></span><span>" + esc(T("aia.sig_all")) + ": <b>" + (sAll.pc === null ? "—" : "✓" + sAll.w + " ✗" + sAll.l + " (" + sAll.pc + "%)") + "</b></span></div>" +
       (rows ? '<ul class="sig-hist">' + rows + "</ul>" : "") +
       '<div class="aia-actions"><button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.sig_new")) + "</button></div>" +
@@ -949,22 +1061,30 @@
   };
 
   /* Мурунку, мөөнөтү бүткөн сигналдар: экспирация учурундагы 1 мүнөттүк свечанын жабылышы боюнча текшерилет */
+  var RES_GIVEUP = 24 * 3600000;   // булак ушунча убакыт жооп бербесе (же шамдар жетпесе) — сигнал эсепке кирбейт (res 3)
   Analyst.prototype.resolvePending = function () {
     var self = this, now = Date.now(), cur = this.sig && this.sig.id;
     var pend = sigLoad().filter(function (x) { return x.res === null && x.id !== cur && x.tEnd < now - 5000; });
-    var codes = pend.map(function (x) { return x.code; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
-    if (!codes.length || this._resolving) return;
+    var keys = pend.map(function (x) { return x.code + "|" + (x.prov || ""); }).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    if (!keys.length || this._resolving) return;
     this._resolving = true;
-    Promise.all(codes.map(function (c) {
-      return AIENG.liveFX(c, 1).then(function (d) { return { c: c, cs: d.candles }; }).catch(function () { return null; });
+    Promise.all(keys.map(function (k) {   // ар бир сигнал — өзү берилген булактын шамдары менен
+      var c = k.split("|")[0], pv = k.split("|")[1];
+      // at — эң эски сигналдын экспирациясы: «азыр жабык» текшерүүсү жок, шамдар ошол убакытты камтышы керек
+      var at = Math.min.apply(null, pend.filter(function (x) { return x.code + "|" + (x.prov || "") === k; }).map(function (x) { return x.tEnd; }));
+      return AIENG.liveFX(c, 1, { only: pv, at: at }).then(function (d) { return { k: k, cs: d.candles }; }).catch(function () { return { k: k, cs: null }; });
     })).then(function (list) {
       var all = sigLoad(), changed = false;
       list.forEach(function (L) {
-        if (!L) return;
         all.forEach(function (x) {
-          if (x.code !== L.c || x.res !== null || x.id === cur || x.tEnd >= now - 5000) return;
-          var k = L.cs.filter(function (c) { return c.time * 1000 <= x.tEnd - 60000; }).pop();
-          if (!k || x.tEnd - 60000 - k.time * 1000 > 120000) { x.res = 3; return; }   // маалымат жок — эсепке кирбейт
+          if (x.code + "|" + (x.prov || "") !== L.k || x.res !== null || x.id === cur || x.tEnd >= now - 5000) return;
+          var old = x.tEnd < now - RES_GIVEUP;
+          if (!L.cs) { if (old) { x.res = 3; changed = true; } return; }   // булак жооп бербеди — кийин кайра; 24 сааттан кийин эсепке кирбейт
+          var k = L.cs.filter(function (c) { return c.time * 1000 <= x.tEnd - 60000; }).pop(), last = L.cs[L.cs.length - 1];
+          if (!k || x.tEnd - 60000 - k.time * 1000 > 120000) {   // ошол учурдагы шам жок — эсепке кирбейт
+            if (old || last.time * 1000 > x.tEnd - 60000) { x.res = 3; changed = true; }   // (шамдар али жетпесе — кийин кайра)
+            return;
+          }
           x.exit = k.close;
           x.res = k.close === x.entry ? 2 : (k.close > x.entry) === (x.dir > 0) ? 1 : 0;
           changed = true;
@@ -976,6 +1096,15 @@
     });
   };
 
+  /* Экспирациядагы баа. Убагында болсо — учурдагы баа; кечиксе (телефон уктап калса ж.б.) — экспирация учурундагы
+     1 мүнөттүк шамдын жабылышы (resolvePending менен бирдей эреже). Маалымат жок болсо — null (эсепке кирбейт). */
+  function exitPrice(code, tEnd, prov) {
+    if (Date.now() - tEnd < 60000) return AIENG.livePrice(code, prov, tEnd);
+    return AIENG.liveFX(code, 1, { only: prov || "", at: tEnd }).then(function (d) {   // өткөн шамдар: рынок азыр жабык болсо да
+      var k = d.candles.filter(function (c) { return c.time * 1000 <= tEnd - 60000; }).pop();
+      return !k || tEnd - 60000 - k.time * 1000 > 120000 ? null : k.close;
+    });
+  }
   Analyst.prototype.tick = function () {
     var self = this;
     clearInterval(this.sigTimer);
@@ -985,26 +1114,49 @@
     var C = 2 * Math.PI * 19;
     var upd = function () {
       var left = sg.tEnd - Date.now(), tot = sg.exp * 60000;
-      if (cd) cd.textContent = mmss(left);
+      if (cd) { cd.textContent = mmss(left); cd.classList.toggle("long", left >= 3600000); }
       if (ring) { ring.style.strokeDasharray = C; ring.style.strokeDashoffset = C * (1 - Math.max(0, left) / tot); }
       if (left > 0 || sg.res !== null) return;
       clearInterval(self.sigTimer);
       if (sg.dir === 0) { if (self.auto) self.start(); return; }
       if (st) st.textContent = T("aia.sig_check");
-      AIENG.livePrice(sg.code).then(function (px) {
+      if (sg._chk) return;   // текшерүү жүрүп жатат (тил алмашып, карточка кайра тартылса да экинчи жолу сурабайбыз)
+      sg._chk = true;
+      // Булак жооп бербесе (тармак, 502…) — 5 секунддан кийин бир жолу кайталайбыз, анан null: сигнал эсепке кирбейт (res 3)
+      var tryExit = function (n) {
+        return exitPrice(sg.code, sg.tEnd, sg.prov).catch(function () {
+          return n > 0 ? sleep(5000).then(function () { return tryExit(n - 1); }) : null;
+        });
+      };
+      // Жыйынтык сакталат; карточка — ушул сигнал дагы эле экранда болсо гана (башка анализ башталса, ага тийбейбиз)
+      var mine = function () { return self.sig === sg && !self.busy && self.data && self.data.source === "live"; };
+      tryExit(1).then(function (px) {
+        if (px == null) {   // экспирация учурундагы баа жок — эсепке кирбейт
+          sg.res = 3;
+          var a3 = sigLoad();
+          a3.forEach(function (x) { if (x.id === sg.id) x.res = 3; });
+          sigSave(a3);
+          if (!mine()) return;
+          self.renderSignal(true);
+          var s3 = self.el.result.querySelector("[data-st]");
+          if (s3) s3.textContent = T("aia.sig_nodata");
+          if (self.auto) setTimeout(function () { self.start(); }, 2500);
+          return;
+        }
         sg.exit = px;
         sg.res = px === sg.entry ? 2 : (px > sg.entry) === (sg.dir > 0) ? 1 : 0;
         var all = sigLoad();
         all.forEach(function (x) { if (x.id === sg.id) { x.exit = px; x.res = sg.res; } });
         sigSave(all);
         AT.track("signal_result", { pair: sg.code, exp: sg.exp, res: sg.res });
-        sfx(sg.res === 1 ? "done" : "blip");
-        if (sg.res === 1 || sg.res === 0) self.speakNow(sg.res === 1 ? "res_win" : "res_loss");
         if (AT.notifyOn()) {
           AT.notify((sg.res === 1 ? "✓ " : sg.res === 0 ? "✗ " : "= ") + sg.name + " · " + T(sg.res === 1 ? "ntf.win" : sg.res === 0 ? "ntf.loss" : "ntf.tie"),
-            (sg.dir > 0 ? "▲ " : "▼ ") + money(sg.entry) + " → " + money(px) + " · " + sg.exp + " " + T("aia.min"),
+            (sg.dir > 0 ? "▲ " : "▼ ") + money(sg.entry) + " → " + money(px) + " · " + expTxt(sg.exp),
             "forecast.html?s=FX_" + sg.code + "&exp=" + sg.exp, "aitrading-res");
         }
+        if (!mine()) return;
+        sfx(sg.res === 1 ? "done" : "blip");
+        if (sg.res === 1 || sg.res === 0) self.speakNow(sg.res === 1 ? "res_win" : "res_loss");
         self.renderSignal(true);
         var s2 = self.el.result.querySelector("[data-st]");
         if (s2) {
@@ -1022,8 +1174,24 @@
   Analyst.prototype.renderResult = function () {
     var R = this.res, I = R.ind, ml = R.ml, self = this;
     var p = ml ? ml.p : 0.5;
-    var cls = p >= 0.55 ? "up" : p <= 0.45 ? "down" : "flat";
-    var dirTxt = T(p >= 0.55 ? "fc.v_up" : p <= 0.45 ? "fc.v_down" : "fc.v_flat");
+    var closedNow = !!(AIENG.fxClosed && AIENG.fxClosed());
+    // 13.12: Forex дем алышта жабык (алтын/күмүш — дагы күн сайын 17:00–18:00 NY тыныгат) — эски 1 сааттык маалымат боюнча
+    // «сигнал» бербейбиз (акысыз сигнал да короттулбайт)
+    var fxShutNow = FX && (AIENG.mktClosed ? AIENG.mktClosed(this.base.replace("FX_", "")) : closedNow);
+    if (fxShutNow) {
+      this.verdictDir = 0;
+      this.el.result.innerHTML = this.bestRow() + '<p class="aia-honest">' + (closedNow ? "🌙 " + esc(T("aia.best_closed")) : "⏸ " + esc(T("aia.metal_pause"))) + "</p>" + closedGo() +
+        '<div class="aia-actions"><button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.again")) + "</button></div>";
+      this.el.result.querySelector(".aia-again").addEventListener("click", function () { self.start(); });
+      return;
+    }
+    // ИИнин күндөлүк текшерүүсү — крипто, 1 саат (⭐ тизмеси менен бирдей эреже). Акция токендери дем алышта — сигнал жок.
+    var cal = !FX && this.data.tf === "1h" ? calOf(this.base) : null;
+    var wkStock = !FX && closedNow && (this.isStock(this.base) || this.base === "PAXG");   // акция токендери жана алтын (PAXG)
+    var cst = calSt(cal), thr = cst === "good" && cal.thr >= 0.55 && cal.thr < 0.9 ? cal.thr : 0.55;
+    var cls = cst === "weak" || wkStock ? "flat" : p >= thr ? "up" : p <= 1 - thr ? "down" : "flat";
+    this.verdictDir = cls === "up" ? 1 : cls === "down" ? -1 : 0;
+    var dirTxt = T(cls === "up" ? "fc.v_up" : cls === "down" ? "fc.v_down" : "fc.v_flat");
     var hz = T("aia.h_" + this.data.tf);
     var ang = -90 + p * 180;
     var sig = [
@@ -1032,9 +1200,12 @@
       var d = s[1];
       return '<li class="' + (d > 0 ? "up" : d < 0 ? "down" : "flat") + '"><i>' + (d > 0 ? "▲" : d < 0 ? "▼" : "●") + "</i>" + esc(T(s[0])) + "</li>";
     }).join("");
-    var honest = !ml ? T("aia.no_ml") : (ml.acc - ml.base) * 100 > 1
+    var honest = !ml ? T("aia.no_ml") : wkStock ? T("aia.stock_closed") : cst === "weak" ? fmt(T("aia.cal_off_bx"), { h: pct(cal.hit), n: cal.n })
+      : (ml.acc - ml.base) * 100 > 1
       ? fmt(T("aia.hon_ok"), { a: pct(ml.acc), b: pct(ml.base) })
       : fmt(T("aia.hon_bad"), { a: pct(ml.acc), b: pct(ml.base) });
+    var extra = (!FX && this.data.tf === "1h" && !wkStock && cst !== "weak" ? '<p class="aia-honest aia-cal">📊 ' + esc(calLine(cal)) + "</p>" : "") +
+      (!FX && cls === "down" && ml && ml.acc - ml.base > 0.01 && !this.isStock(this.base) && this.base !== "PAXG" ? '<p class="aia-honest">' + esc(T("aia.bx_short_note")) + "</p>" : "");
     var upd = (this.data.updated || "").replace("T", " ").replace("Z", " UTC");
     var src = this.data.source === "fx" ? fmt(T("aia.src_fx"), { t: upd }) : this.data.source === "bingx" ? fmt(T("aia.src_bx"), { t: upd }) : T("aia.src_bn");
     this.syncBest();
@@ -1061,7 +1232,7 @@
       '<div><div class="aia-res-h">' + esc(fmt(T("aia.r_tally"), { u: R.tally.up, d: R.tally.down, f: R.tally.flat })) + '</div><ul class="aia-sig">' + sig + "</ul></div>" +
       '<div><div class="aia-res-h">' + esc(T("aia.c_levels")) + '</div><p class="aia-lv"><span class="up">' + esc(T("aia.sup")) + ": " + (R.levels.support ? money(R.levels.support.price) : "—") + '</span><span class="down">' + esc(T("aia.res")) + ": " + (R.levels.resistance ? money(R.levels.resistance.price) : "—") + "</span></p></div>" +
       "</div>" +
-      '<p class="aia-honest">' + esc(honest) + "</p>" +
+      '<p class="aia-honest">' + esc(honest) + "</p>" + extra +
       '<div class="aia-actions">' + (FX ? "" : '<a class="btn btn-blue btn-sm" data-ref="bingx" href="#">' + esc(T("cta.reg_bingx")) + "</a>") + '<button type="button" class="btn btn-ghost btn-sm aia-again">↻ ' + esc(T("aia.again")) + "</button>" +
       (this.mode === "hero" ? '<a class="btn btn-ghost btn-sm" href="forecast.html?s=' + encodeURIComponent(this.base) + '">' + esc(T("aia.full")) + " →</a>" : "") + "</div>" +
       '<p class="aia-note">' + esc(src) + " · " + esc(T("aia.risk")) + "</p>";
@@ -1078,7 +1249,7 @@
         else if (qs.get("m") === "binodex" || qs.get("m") === "forex") el.setAttribute("data-symbol", "FX_EURUSD");   // тиркеменин «Сигналдар» ярлыгы
       }
       var a = new Analyst(el);
-      if (ex >= 1 && ex <= 240 && a.base.indexOf("FX_") === 0) a.exp = ex;
+      if (ex >= 1 && a.base.indexOf("FX_") === 0) a.exp = clampExp(ex);   // эски шилтемелер (exp=1) → 3 мүнөт
       el._aia = a;
       // Доступ ачылса же жабылса (access.js) — ⭐ тизмесин кайра чийебиз
       window.addEventListener("atgate", function () { if (a.best) a.renderBest(); a.updateBestRow(); });

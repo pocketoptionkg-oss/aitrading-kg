@@ -28,7 +28,7 @@
   var qs = new URLSearchParams(location.search);
   if (qs.get("s")) base = qs.get("s").toUpperCase();
   else if (qs.get("m") === "binodex" || qs.get("m") === "forex") base = "FX_EURUSD";
-  var bxP = fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (j) { bx = j; return j; }).catch(function () { return null; });
+  var bxP = fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (j) { bx = window.AIENG && AIENG.withFxX ? AIENG.withFxX(j) : j; return bx; }).catch(function () { return null; });
 
   /* ---------- Ылдыйкы «Катталуу» блогу: брокер активге жараша ---------- */
   var ORIG = {};   // HTML'деги кыргызча баштапкы тексттер (ky сөздүгүндө жок ачкычтар үчүн)

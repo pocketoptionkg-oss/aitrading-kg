@@ -171,7 +171,7 @@
     switch (k) {
       case "bingx": return AT.refUrl("bingx") ? '<a class="btn btn-blue btn-sm" data-ref="bingx" href="#">' + esc(AT.t("cta.reg_bingx")) + "</a>" : "";
       case "binodex": case "bot": return "";   // 11.12: BinoDex жана бот сайттан ажыратылды
-      case "signals": return '<a class="btn btn-ghost btn-sm" href="forecast.html?s=FX_EURUSD&amp;exp=1">' + esc(tx("b_signals")) + " →</a>";
+      case "signals": return '<a class="btn btn-ghost btn-sm" href="forecast.html?s=FX_EURUSD&amp;exp=5">' + esc(tx("b_signals")) + " →</a>";
       case "register": return '<a class="btn btn-ghost btn-sm" href="learn.html#bingx">' + esc(tx("b_register")) + " →</a>";
       case "learn": return '<a class="btn btn-ghost btn-sm" href="learn.html">' + esc(tx("b_learn")) + " →</a>";
       case "security": return '<a class="btn btn-ghost btn-sm" href="security.html">' + esc(tx("b_security")) + " →</a>";

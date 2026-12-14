@@ -1,3 +1,5 @@
 anthropic>=2.12,<3
 pillow>=10.4,<13
 matplotlib>=3.8,<4      # шрифт DejaVu (кириллица + ң ө ү) боттун сүрөттөрү үчүн — tools/tg_cards.py
+numpy>=1.26,<3            # tools/calibrate_signals.py (walk-forward текшерүү, tg_signals.train_np)
+tzdata>=2024.1            # tools/calibrate_signals.py: zoneinfo America/New_York (Windows'та системалык база жок)

@@ -54,7 +54,10 @@
     if (!bxP) {
       bxP = fetch("assets/data/bingx.json", { cache: "no-cache" })
         .then(function (r) { return r.json(); })
-        .then(function (j) { bx = j; return j; })
+        .then(function (j) {   // "forex_x" — сайттын Forex бөлүмүнүн кошумча кросстору
+          if (j && Array.isArray(j.forex_x)) j.forex = (j.forex || []).concat(j.forex_x);
+          bx = j; return j;
+        })
         .catch(function () { return null; });
     }
     return bxP;

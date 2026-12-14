@@ -1,5 +1,6 @@
 /* AITRADING.KG — валюта жуптарынын жандуу шамдары (Yahoo Finance аркылуу; браузер Yahoo'го түз кире албайт — CORS).
    GET /api/fx?code=GBPJPY&iv=1   (iv: 1 | 5 | 15 | 60 мүнөт)
+   GET /api/fx?code=GBPJPY&iv=1&r=2d — 1 мүнөттүк шамдар 2 күнгө (сигналды текшерүү: экспирация мурунку соода күнүндө болсо).
    Жооп: { provider:"Yahoo", candles:[{time,open,high,low,close,volume}] }. Cloudflare кэши: 1 мүн — 20 с, калгандары — 60 с. */
 import { json } from "../../server/sign.js";
 
@@ -12,14 +13,15 @@ export async function onRequest(context) {
   const u = new URL(request.url);
   const code = (u.searchParams.get("code") || "").toUpperCase();
   const iv = IV[u.searchParams.get("iv") || "1"] ? (u.searchParams.get("iv") || "1") : null;
-  if (!/^[A-Z]{6}$/.test(code) || !iv) return json({ error: "bad" }, 400);
+  const rg = u.searchParams.get("r");                     // кеңири аралык — 1 мүнөттүк шамдарга гана, жалгыз маани: 2d
+  if (!/^[A-Z]{6}$/.test(code) || !iv || (rg !== null && !(rg === "2d" && iv === "1"))) return json({ error: "bad" }, 400);
 
-  const cacheKey = new Request(new URL("/api/fx-cache/" + code + "/" + iv, request.url).toString());
+  const cacheKey = new Request(new URL("/api/fx-cache/" + code + "/" + iv + (rg ? "/" + rg : ""), request.url).toString());
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
 
   const sym = YSYM[code] || code + "=X";
-  const [interval, range] = IV[iv];
+  const interval = IV[iv][0], range = rg || IV[iv][1];
   let j;
   try {
     const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(sym) + "?interval=" + interval + "&range=" + range,

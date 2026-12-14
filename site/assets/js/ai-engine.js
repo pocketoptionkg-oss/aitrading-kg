@@ -20,8 +20,13 @@
   }
 
   function snapshot() { return bingx(); }   // эски API менен шайкештик үчүн
+  /* bingx.json: "forex_x" — сайттын Forex бөлүмүнүн кошумча кросстору (бот колдонбойт) — сайт үчүн бир тизмеге */
+  function withFxX(j) {
+    if (j && Array.isArray(j.forex_x) && j.forex_x.length) j.forex = (j.forex || []).concat(j.forex_x);
+    return j;
+  }
   function bingx() {
-    if (!bxPromise) bxPromise = fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).catch(function () { return { spot: [], stocks: [], growing: [] }; });
+    if (!bxPromise) bxPromise = fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(withFxX).catch(function () { return { spot: [], stocks: [], growing: [] }; });
     return bxPromise;
   }
 
@@ -61,9 +66,10 @@
     });
   }
 
-  /* ---------- Жандуу валюта котировкалары (BinoDex бөлүмү, кыска мөөнөттүү сигналдар үчүн) ----------
+  /* ---------- Жандуу валюта котировкалары (Forex бөлүмү, кыска мөөнөттүү сигналдар үчүн) ----------
      Булактардын тартиби: 1) BinoDex API (config.js → BINODEX_API, документация келгенде туташтырылат)
-                         2) Kraken (ачык API, суюктугу бар жуптар)  3) Binance (EUR/USDT, PAXG=алтын). */
+                         2) Yahoo (/api/fx) — ИИнин күндөлүк текшерүүсү (calib.json) ушул маалымат боюнча, ошондуктан биринчи
+                         3) Kraken (7 мажор, Yahoo иштебесе)  4) Binance (EUR/USDT, PAXG=алтын). */
   var KRAKEN = { EURUSD: "EURUSD", GBPUSD: "GBPUSD", USDCAD: "USDCAD", AUDUSD: "AUDUSD", USDCHF: "USDCHF", EURGBP: "EURGBP", EURCHF: "EURCHF" };
   var BN_FX = { EURUSD: "EURUSDT", XAUUSD: "PAXGUSDT" };
   function liveInterval(expMin) {
@@ -72,13 +78,14 @@
     if (expMin < 60) return { iv: 15, h: Math.max(1, Math.round(expMin / 15)) };
     return { iv: 60, h: Math.max(1, Math.round(expMin / 60)) };
   }
-  function krakenCandles(code, iv) {
+  /* at — (мс) өткөн убакыттын баасы керек болсо (сигналды текшерүү): шамдар ошол убакытка чейин жетсе болду */
+  function krakenCandles(code, iv, at) {
     return getJSON("https://api.kraken.com/0/public/OHLC?pair=" + KRAKEN[code] + "&interval=" + iv, 7000).then(function (j) {
       if (j.error && j.error.length) throw new Error(j.error[0]);
       var key = Object.keys(j.result).filter(function (k) { return k !== "last"; })[0];
       var rows = j.result[key] || [];
       var last = rows[rows.length - 1], trades = rows.slice(-30).reduce(function (a, r) { return a + (+r[7] || 0); }, 0);
-      if (!last || Date.now() / 1000 - last[0] > iv * 60 * 3 || trades === 0) throw new Error("stale");
+      if (!last || (at || Date.now()) / 1000 - last[0] > iv * 60 * 3 || (!at && trades === 0)) throw new Error("stale");
       return rows.map(function (r) { return { time: +r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[6] }; });
     });
   }
@@ -89,13 +96,22 @@
     });
   }
   /* Yahoo Finance (сайттын /api/fx аркылуу) — BinoDex'теги бардык жуптар: кросстор, иена жуптары ж.б. */
-  function yahooCandles(code, iv) {
-    return getJSON("api/fx?code=" + code + "&iv=" + iv, 9000).then(function (j) {
+  function yahooCandles(code, iv, at, wide) {
+    return getJSON("api/fx?code=" + code + "&iv=" + iv + (wide ? "&r=2d" : ""), 9000).then(function (j) {
       var c = (j && j.candles) || [];
       var last = c[c.length - 1];
-      if (!last || Date.now() / 1000 - last.time > iv * 60 * 4) throw new Error("stale");
+      if (!last || (at || Date.now()) / 1000 - last.time > iv * 60 * 4) throw new Error("stale");
       return c;
     });
+  }
+  /* 1 мүнөттүк Yahoo (range=1d) — учурдагы соода күнү гана (валюта — 00:00 UTCден, металлдар — 18:00 NYден).
+     Текшерилүүчү убакыт (at) андан мурун болсо (мисалы, 23:50дө бүткөн сигнал түн ортосунан кийин текшерилсе) — 2 күн (r=2d). */
+  function yahooAt(code, iv, at) {
+    if (!at || iv !== 1) return yahooCandles(code, iv, at);
+    return yahooCandles(code, iv, at).then(function (c) {
+      if (c[0].time * 1000 > at - 60000) throw new Error("short");
+      return c;
+    }).catch(function () { return yahooCandles(code, iv, at, true); });
   }
   function binodexCandles(code, iv) {
     var api = (window.AITRADING_CONFIG || {}).BINODEX_API || "";
@@ -103,38 +119,79 @@
     // BinoDex API документациясы келгенде ушул жер толтурулат (endpoint, жооптун форматы).
     return Promise.reject(new Error("binodex-api-pending"));
   }
-  /* Форекс дем алышта жабык: жума 17:00 → жекшемби 17:00 (Нью-Йорк). Ошол убакта валюта сигналдары жок. */
-  function fxClosed() {
+  /* Форекс дем алышта жабык: жума 17:00 → жекшемби 17:00 (Нью-Йорк). Ошол убакта валюта сигналдары жок.
+     13.12: ушул эле убакытта алтын жана АКШ акциялары да соодаланбайт — BingX'теги акция токендери жана PAXG
+     «⭐ эң мыкты» тизмесине кирбейт (баасы дээрлик кыймылдабайт, ыктымалдыгы жалган чоң чыгат). Крипто — 24/7. */
+  function nyTime(at) {
+    var p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", hour12: false }).formatToParts(new Date(at || Date.now()));
+    return { wd: (p.filter(function (x) { return x.type === "weekday"; })[0] || {}).value, h: +((p.filter(function (x) { return x.type === "hour"; })[0] || {}).value) % 24 };
+  }
+  function fxClosed(at) {   // at — убакыт (мс), демейки азыр: узун экспирация жабылуудан өтүп кетпесин деп текшерүү үчүн
     try {
-      var p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", hour12: false }).formatToParts(new Date());
-      var wd = (p.filter(function (x) { return x.type === "weekday"; })[0] || {}).value, h = +((p.filter(function (x) { return x.type === "hour"; })[0] || {}).value) % 24;
-      return (wd === "Fri" && h >= 17) || wd === "Sat" || (wd === "Sun" && h < 17);
+      var n = nyTime(at);
+      return (n.wd === "Fri" && n.h >= 17) || n.wd === "Sat" || (n.wd === "Sun" && n.h < 17);
     } catch (e) { return false; }
   }
-  function liveFX(code, expMin) {
-    if (fxClosed()) return Promise.reject(new Error("closed"));
+  /* Алтын/күмүш (CME фьючерстери GC/SI) күн сайын 17:00–18:00 (Нью-Йорк) тыныгат, жекшемби 18:00дө ачылат. */
+  function mktClosed(code, at) {
+    if (fxClosed(at)) return true;
+    if (!/^X(AU|AG)/.test(code || "")) return false;
+    try { return nyTime(at).h === 17; } catch (e) { return false; }
+  }
+  /* [from, to] аралыгында рынок жабылабы (5 мүнөт кадам менен: тыныгуу 1 саат, дем алыш 48 саат — өткөрүп жибербейт) */
+  function closedWithin(code, from, to) {
+    for (var t = from; t < to; t += 300000) if (mktClosed(code, t)) return true;
+    return mktClosed(code, to);
+  }
+  /* opt.only — сигнал кайсы булактан берилсе, ошол булак менен гана текшерилет;
+     opt.at   — (мс) өткөн убакыттын баасы керек (сигналды текшерүү): «азыр рынок жабык» текшерүүсү өткөрүлөт,
+                шамдар ошол убакытка чейин жетиши жана аны камтышы керек;
+     opt.min  — канча шам керек (демейки: анализ үчүн 120, opt.at менен — 1). Аз болсо — кийинки булак
+                (мисалы, 00:00–02:00 UTC Yahoo'нун 1 мүнөттүк шамдары аз — 7 мажор Kraken'ден алынат). */
+  function liveFX(code, expMin, opt) {
+    opt = opt || {};
+    var at = opt.at || 0, only = opt.only, min = opt.min != null ? opt.min : at ? 1 : 120;
+    if (!at && mktClosed(code)) return Promise.reject(new Error("closed"));
     var L = liveInterval(expMin);
+    function ok(p) { return function (c) { if (!c || c.length < min) throw new Error("short"); return { c: c, provider: p }; }; }
     var chain = [
-      function () { return binodexCandles(code, L.iv).then(function (c) { return { c: c, provider: "BinoDex" }; }); },
-      function () { if (!KRAKEN[code]) throw new Error("no"); return krakenCandles(code, L.iv).then(function (c) { return { c: c, provider: "Kraken" }; }); },
-      function () { return yahooCandles(code, L.iv).then(function (c) { return { c: c, provider: "Yahoo" }; }); },
-      function () { if (!BN_FX[code]) throw new Error("no"); return binanceCandles(BN_FX[code], L.iv).then(function (c) { return { c: c, provider: code === "XAUUSD" ? "Binance (PAXG)" : "Binance" }; }); }
-    ];
+      { p: "BinoDex", f: function () { return binodexCandles(code, L.iv).then(ok("BinoDex")); } },
+      { p: "Yahoo", f: function () { return yahooAt(code, L.iv, at).then(ok("Yahoo")); } },
+      { p: "Kraken", f: function () { if (!KRAKEN[code]) throw new Error("no"); return krakenCandles(code, L.iv, at).then(ok("Kraken")); } },
+      { p: "Binance", f: function () { if (!BN_FX[code]) throw new Error("no"); return binanceCandles(BN_FX[code], L.iv).then(ok(code === "XAUUSD" ? "Binance (PAXG)" : "Binance")); } }
+    ].filter(function (x) { return !only || String(only).indexOf(x.p) === 0; });
     var i = 0;
     function next() {
       if (i >= chain.length) return Promise.reject(new Error("nolive"));
-      var f = chain[i++];
+      var f = chain[i++].f;
       return Promise.resolve().then(f).catch(next);
     }
     return next().then(function (r) {
-      if (r.c.length < 120) throw new Error("nolive");
-      return { source: "live", provider: r.provider, tf: L.iv + "m", interval: L.iv, horizon: L.h, exp: expMin, updated: null, candles: r.c };
+      // 13.12: валютада борбордук көлөм жок (Yahoo 0 берет, ИИнин күндөлүк текшерүүсү да Yahoo боюнча) —
+      // Kraken/Binance'тин көлөмүн да колдонбойбуз: модель бардык булакта бирдей иштесин.
+      var cs = r.c.map(function (c) { return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: 0 }; });
+      return { source: "live", provider: r.provider, tf: L.iv + "m", interval: L.iv, horizon: L.h, exp: expMin, updated: null, candles: cs };
     });
   }
-  function hasLive(code) { return /^[A-Z]{6}$/.test(code || ""); }   // Kraken → Yahoo (/api/fx) → Binance
-  /* Учурдагы баа (сигналды текшерүү үчүн) */
-  function livePrice(code) {
-    return liveFX(code, 1).then(function (d) { return d.candles[d.candles.length - 1].close; });
+  /* ---------- ИИнин күндөлүк өзүн-өзү текшерүүсү (tools/calibrate_signals.py → assets/data/calib.json) ----------
+     Ар бир жуп × экспирация (крипто — 1 саат) боюнча: өткөн жумалардагы сигналдардын канчасы туура болгону,
+     ишеним босогосу (thr) жана ok — 50%дан жакшыбы. 8 күндөн эски болсо колдонулбайт. */
+  var calPromise = null;
+  function calib() {
+    if (!calPromise) calPromise = fetch("assets/data/calib.json", { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) throw new Error("nocal");
+      return r.json();
+    }).then(function (c) {
+      var age = Date.now() - Date.parse((c && c.updated) || 0);
+      return c && c.v === 1 && age >= 0 && age < 8 * 86400000 ? c : null;
+    }).catch(function () { return null; });
+    return calPromise;
+  }
+  function hasLive(code) { return /^[A-Z]{6}$/.test(code || ""); }   // Yahoo (/api/fx) → Kraken → Binance
+  /* Учурдагы баа (сигналды текшерүү үчүн). prov — сигнал берилген булак: башка булактын баасы менен салыштырылбайт;
+     at — экспирациянын убактысы (мс): ага чейинки шамдар жетиштүү, ошол учурда рынок жабылып калса да баа алынат */
+  function livePrice(code, prov, at) {
+    return liveFX(code, 1, { only: prov || "", at: at || Date.now() }).then(function (d) { return d.candles[d.candles.length - 1].close; });
   }
 
   /* ---------- Индикаторлор ---------- */
@@ -323,5 +380,5 @@
     return res;
   }
 
-  window.AIENG = { load: load, analyze: analyze, sma: sma, bingx: bingx, snapshot: snapshot, source: source, liveFX: liveFX, livePrice: livePrice, hasLive: hasLive, fxClosed: fxClosed };
+  window.AIENG = { load: load, analyze: analyze, sma: sma, bingx: bingx, snapshot: snapshot, source: source, liveFX: liveFX, livePrice: livePrice, hasLive: hasLive, fxClosed: fxClosed, withFxX: withFxX, mktClosed: mktClosed, closedWithin: closedWithin, liveInterval: liveInterval, calib: calib };
 })();

@@ -144,6 +144,9 @@ STOCK_PAT = re.compile(r"^([A-Z]{1,5})(ON|X|B)$")
 
 # BinoDex бөлүмүнүн валюта жуптары жана металлдар (BinoDex платформасындагы тизме менен салыштырып, керек болсо оңдоңуз).
 # (сайттагы код, көрсөтүлүүчү ат, Yahoo символу, TradingView символу)
+# 13.12: кошулган 7 кросс — сайттын Forex бөлүмү үчүн гана: bingx.json'до "forex_x" тизмесинде.
+# Telegram-бот (tg_signals.fx_list) "forex" гана окуйт — анын BinoDex сигналдарынын жуптары мурункудай калат.
+SITE_ONLY_FX = {"AUDCHF", "AUDNZD", "EURNZD", "GBPNZD", "NZDCAD", "NZDCHF", "NZDJPY"}
 FX_PAIRS = [
     ("EURUSD", "EUR/USD", "EURUSD=X", "FX:EURUSD"),
     ("GBPUSD", "GBP/USD", "GBPUSD=X", "FX:GBPUSD"),
@@ -166,6 +169,14 @@ FX_PAIRS = [
     ("AUDCAD", "AUD/CAD", "AUDCAD=X", "FX:AUDCAD"),     # BinoDex
     ("GBPCHF", "GBP/CHF", "GBPCHF=X", "FX:GBPCHF"),     # BinoDex
     ("CADCHF", "CAD/CHF", "CADCHF=X", "FX:CADCHF"),     # BinoDex
+    # 13.12: калган 7 кросс — 8 негизги валютанын бардык 28 жубу толук болсун
+    ("AUDCHF", "AUD/CHF", "AUDCHF=X", "FX:AUDCHF"),
+    ("AUDNZD", "AUD/NZD", "AUDNZD=X", "FX:AUDNZD"),
+    ("EURNZD", "EUR/NZD", "EURNZD=X", "FX:EURNZD"),
+    ("GBPNZD", "GBP/NZD", "GBPNZD=X", "FX:GBPNZD"),
+    ("NZDCAD", "NZD/CAD", "NZDCAD=X", "FX:NZDCAD"),
+    ("NZDCHF", "NZD/CHF", "NZDCHF=X", "FX:NZDCHF"),
+    ("NZDJPY", "NZD/JPY", "NZDJPY=X", "FX:NZDJPY"),
     ("XAUUSD", "XAU/USD", "GC=F", "OANDA:XAUUSD"),     # алтын: Yahoo'до фьючерс боюнча
     ("XAGUSD", "XAG/USD", "SI=F", "OANDA:XAGUSD"),     # күмүш
 ]
@@ -303,7 +314,7 @@ def main():
             have.add(b)
 
     # 4) Валюта жуптары (BinoDex бөлүмү) — Yahoo, 1 саат
-    forex = []
+    forex, forex_x = [], []
     for code, label, ysym, tv in FX_PAIRS:
         try:
             rows = yahoo_klines(ysym)
@@ -313,9 +324,10 @@ def main():
             continue
         save_k("FX_" + code, rows)
         last, prev = rows[-1][4], rows[max(0, len(rows) - 25)][4]
-        forex.append({"code": code, "name": label, "tv": tv, "last": last, "chg": round((last / prev - 1) * 100, 2) if prev else 0})
+        (forex_x if code in SITE_ONLY_FX else forex).append(
+            {"code": code, "name": label, "tv": tv, "last": last, "chg": round((last / prev - 1) * 100, 2) if prev else 0})
     # эскирген файлдарды тазалоо
-    keep = {b + ".json" for b in have} | {"FX_" + f["code"] + ".json" for f in forex}
+    keep = {b + ".json" for b in have} | {"FX_" + f["code"] + ".json" for f in forex + forex_x}
     for fn in os.listdir(KDIR):
         if fn.endswith(".json") and fn not in keep:
             os.remove(os.path.join(KDIR, fn))
@@ -328,6 +340,7 @@ def main():
         "kfiles": sorted(have),
         "stocks": stocks,
         "forex": forex,
+        "forex_x": forex_x,        # сайттын Forex бөлүмү гана (бот BinoDex сигналдарында колдонбойт)
         "top": top,
         "growing": growing,
         "growing_checked": checked,
