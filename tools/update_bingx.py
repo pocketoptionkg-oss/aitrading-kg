@@ -142,6 +142,12 @@ STOCK_CACHE = os.path.join(DATA_DIR, "stocks_map.json")
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/"
 STOCK_PAT = re.compile(r"^([A-Z]{1,5})(ON|X|B)$")
 
+
+def safe_name(s, fallback):
+    """Yahoo'дон келген ат — жөнөкөй текст гана (HTML/башкаруу белгилери жок), ≤ 60 белги."""
+    s = re.sub(r"\s+", " ", re.sub(r"[<>\"'`\\\x00-\x1f\x7f]", "", str(s or ""))).strip()[:60]
+    return s or fallback
+
 # BinoDex бөлүмүнүн валюта жуптары жана металлдар (BinoDex платформасындагы тизме менен салыштырып, керек болсо оңдоңуз).
 # (сайттагы код, көрсөтүлүүчү ат, Yahoo символу, TradingView символу)
 # 13.12: кошулган 7 кросс — сайттын Forex бөлүмү үчүн гана: bingx.json'до "forex_x" тизмесинде.
@@ -207,7 +213,7 @@ def detect_stocks(online, tick):
         if meta.get("instrumentType") in ("EQUITY", "ETF") and px and 0.85 <= last / px <= 1.15:
             ex = meta.get("exchangeName", "")
             tv = ("NASDAQ:" if ex in ("NMS", "NGM", "NCM", "NAS") else "AMEX:" if ex in ("PCX", "ASE") else "NYSE:") + stem
-            found[b] = {"stem": stem, "name": (meta.get("shortName") or meta.get("longName") or stem).strip(), "etf": meta.get("instrumentType") == "ETF", "tv": tv}
+            found[b] = {"stem": stem, "name": safe_name(meta.get("shortName") or meta.get("longName"), stem), "etf": meta.get("instrumentType") == "ETF", "tv": tv}
         time.sleep(0.05)
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(STOCK_CACHE, "w", encoding="utf-8") as f:
@@ -258,7 +264,7 @@ def main():
             under, name, sector = STOCKS[base]
         else:
             a = auto[base]
-            under, name, sector = a["tv"], a["name"], "index" if a["etf"] else "stock"
+            under, name, sector = a["tv"], safe_name(a.get("name"), base), "index" if a["etf"] else "stock"
         t = tick[base]
         stocks.append({
             "base": base, "under": under, "name": name, "sector": sector,

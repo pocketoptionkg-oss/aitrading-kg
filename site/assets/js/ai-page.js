@@ -91,6 +91,9 @@
     for (var k in L) { var f = L[k].filter(function (x) { return x[0] === sym; })[0]; if (f) return f[1]; }
     return sym.split(":").pop();
   }
+  function escH(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
   function renderPicker() {
     var box = document.querySelector("[data-pro-pick]");
     if (!box) return;
@@ -101,7 +104,7 @@
         return '<button type="button" role="tab" data-cat="' + k + '" aria-selected="' + (k === cat) + '">' + AT.t("pro." + k) + "</button>";
       }).join("") + "</div>" +
       '<div class="pro-syms">' + L[cat].map(function (x) {
-        return '<button type="button" data-sym="' + x[0] + '" aria-pressed="' + (x[0] === proSym) + '">' + x[1] + "</button>";
+        return '<button type="button" data-sym="' + escH(x[0]) + '" aria-pressed="' + (x[0] === proSym) + '">' + escH(x[1]) + "</button>";
       }).join("") + "</div>" +
       '<p class="pro-hint">🔎 ' + AT.t("pro.search") + "</p>";
   }

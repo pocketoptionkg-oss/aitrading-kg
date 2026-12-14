@@ -5,6 +5,8 @@
 import { json } from "../../server/sign.js";
 
 const YSYM = { XAUUSD: "GC=F", XAGUSD: "SI=F" };
+const CUR = ["EUR", "GBP", "AUD", "NZD", "USD", "CAD", "CHF", "JPY", "XAU", "XAG"];   // сайттагы жуптардын валюталары гана
+const okCode = (c) => /^[A-Z]{6}$/.test(c) && c.slice(0, 3) !== c.slice(3) && CUR.includes(c.slice(0, 3)) && CUR.includes(c.slice(3));
 const IV = { 1: ["1m", "1d"], 5: ["5m", "5d"], 15: ["15m", "5d"], 60: ["60m", "1mo"] };
 
 export async function onRequest(context) {
@@ -14,7 +16,7 @@ export async function onRequest(context) {
   const code = (u.searchParams.get("code") || "").toUpperCase();
   const iv = IV[u.searchParams.get("iv") || "1"] ? (u.searchParams.get("iv") || "1") : null;
   const rg = u.searchParams.get("r");                     // кеңири аралык — 1 мүнөттүк шамдарга гана, жалгыз маани: 2d
-  if (!/^[A-Z]{6}$/.test(code) || !iv || (rg !== null && !(rg === "2d" && iv === "1"))) return json({ error: "bad" }, 400);
+  if (!okCode(code) || !iv || (rg !== null && !(rg === "2d" && iv === "1"))) return json({ error: "bad" }, 400);
 
   const cacheKey = new Request(new URL("/api/fx-cache/" + code + "/" + iv + (rg ? "/" + rg : ""), request.url).toString());
   const hit = await caches.default.match(cacheKey);

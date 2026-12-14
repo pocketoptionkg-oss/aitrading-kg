@@ -41,6 +41,7 @@ import re
 import sys
 import time
 import urllib.request
+import zlib
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
@@ -231,15 +232,28 @@ STOP = set("и в во на по с со из за к о об от до для �
 
 
 # ---------- Жардамчылар ----------
+MAX_FEED = 8 * 1024 * 1024     # бир лентанын жообу (кысылган да, ачылган да) — мындан чоң болсо ал булак өткөрүлөт
+
+
+def ungzip(raw, limit=MAX_FEED):
+    """gzip'ти ачуу, бирок limit'тен ашпай (кысылган «бомба» runner'дин эс тутумун бүтүрбөсүн)."""
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    out = d.decompress(raw, limit + 1)
+    if len(out) > limit or d.unconsumed_tail:
+        raise ValueError("лента өтө чоң (ачылганда > %d МБ)" % (limit >> 20))
+    return out
+
+
 def get(url, timeout=20):
     # gzip: айрым серверлер (мис. ForkLog) кысылбаган жоопту HTTP/1.1'де өтө жай берет → таймаут
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/xml, text/xml, */*",
                                                "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
+        raw = r.read(MAX_FEED + 1)
+        if len(raw) > MAX_FEED:
+            raise ValueError("лента өтө чоң (> %d МБ)" % (MAX_FEED >> 20))
         if (r.headers.get("Content-Encoding") or "").lower() == "gzip" or raw[:2] == b"\x1f\x8b":
-            import gzip
-            raw = gzip.decompress(raw)
+            raw = ungzip(raw)
         return raw
 
 
@@ -546,9 +560,16 @@ STATE_NAME = "news_ai_cache.json"   # кэш + аракеттер (+ ai_usage'т
 
 # Кыскачада болбошу керек (булак — ишенимсиз RSS-текст; промпт-инъекция же моделдин катасы жарыяланбасын):
 # шилтеме / домен / @аккаунт ...
+_TLD = r"(?:com|ru|io|org|net|me|kg|xyz|app|info|biz|co|cc|top|pro|gg|ly|to|tv|club|site|online|link|exchange|finance|рф)"
+# Бренддин аты «Crypto.com» — булакта так ошондой жазылса өтөт; калган шилтеме/аккаунт/телефон эч качан өтпөйт (булакта болсо да).
+DOMAIN_RX = re.compile(r"[\w-]+\." + _TLD, re.I)
+MSG_HOSTS = {"t.me", "wa.me", "m.me", "ig.me", "vk.me", "telegram.me", "telegram.org", "discord.gg", "bit.ly", "tinyurl.com"}
 LINK_RX = re.compile(
-    r"https?://|\bwww\.|\bt\.me\b|(?<![\w@])@[A-Za-z0-9_]{3,}"
-    r"|\b[\w-]+\.(?:com|ru|io|org|net|me|kg|xyz|app|info|biz|co|cc|top|pro|gg|ly|to|tv|club|site|online|link|exchange|finance|рф)\b", re.I)
+    r"https?://|\bwww\.|\bt\s*\.\s*me\b|(?<![\w@])@[A-Za-z0-9_]{3,}"
+    r"|\b[\w-]+\s*(?:\[\s*\.\s*\]|\(\s*\.\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\))\s*[\w-]+"                     # t[.]me, site(dot)io
+    r"|\b(?:telegram|телеграм\w*|whatsapp|ватсап\w*|вотсап\w*|viber|вайбер\w*|discord|дискорд\w*)\s*[:：]\s*@?[A-Za-z0-9_]{4,}"
+    r"|(?<![\w+])\+\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{2,4}[\s-]?\d{2,4}(?:[\s-]?\d{2,4})?(?!\w)"   # телефон
+    r"|\b[\w-]+\." + _TLD + r"\b", re.I)
 # ... убада, «тобокелсиз», окурманга «сатып ал / сат» чакырыгы (KY / RU / EN). Сөздүн чеги менен: «инвесторлор сатып алышты»,
 # «сатылды», «продали», «заработок майнеров», «Гарантекс» (биржанын аты) — өтөт.
 PROMISE_RX = re.compile(
@@ -570,7 +591,10 @@ def unsafe_text(v, src=None):
     low = src.lower()
     for rx, what in ((LINK_RX, "шилтеме/аккаунт"), (PROMISE_RX, "убада/кеңеш")):
         for m in rx.finditer(v or ""):
-            if re.search(r"(?<!\w)" + re.escape(m.group(0).lower()) + r"(?!\w)", low):   # так ошол сөз (бөлүгү эмес)
+            brand = rx is LINK_RX and DOMAIN_RX.fullmatch(m.group(0)) and m.group(0).lower() not in MSG_HOSTS \
+                and not (v or "")[m.end():m.end() + 1] == "/"                         # бренд, шилтеменин жолу эмес
+            if (rx is PROMISE_RX or brand) and \
+                    re.search(r"(?<!\w)" + re.escape(m.group(0).lower()) + r"(?!\w)", low):   # так ошол сөз (бөлүгү эмес)
                 continue
             return "%s «%s»" % (what, m.group(0))
     return ""
@@ -1219,7 +1243,9 @@ def self_test():
             check(verdict(KY_OK, s)[0] is not None, "өтөт (RU): %s" % s)
         for s in ("Биткоинди азыр сатып алыңыз!", "Монеталарды сатыңыз.", "Сатып ал, кийин кеч болот.", "Пайда кепилдик менен.",
                   "Бул тобокелсиз киреше.", "Кененирээк: t.me/scam_channel", "Жазылыңыз: @pump_signals", "Сайт: example.com",
-                  "Шилтеме: https://evil.example/x", "Биткоин 2025-жылдагы рекордун жаңылады."):
+                  "Шилтеме: https://evil.example/x", "Биткоин 2025-жылдагы рекордун жаңылады.",
+                  "Кененирээк: t[.]me/scam_channel", "Жазыңыз Telegram: alpha_signal", "Байланыш: +996 555 123 456",
+                  "Сайт: evil(dot)io/x", "Кененирээк: t . me/x"):
             ai, why = verdict(s, RU_OK)
             check(ai is None, "четке кагылат (KY): %s → %s" % (s, why))
         for s in ("Купите биткоин сейчас.", "Продайте эфир.", "Покупайте, пока дёшево.", "Доход гарантирован.",
@@ -1241,6 +1267,29 @@ def self_test():
         check(cached_ai({"ky": "Ок.", "ru": "Повышение не гарантировано.", "lvl": 1}, x1["orig"]) is not None and
               cached_ai({"ky": "Ок.", "ru": "Повышение не гарантировано.", "lvl": 1}, "") is None,
               "кэштеги карточка: булактын сөзү өтөт, булаксыз — жок")
+
+        # Шилтеме/аккаунт булакта болсо да өтпөйт (бренддин аты гана өтөт)
+        x2 = item("s10", "Мошенники продвигали канал t.me/pump_x и аккаунт @pump_x; Crypto.com предупредила пользователей", "")
+        bad3 = check_card(x2, {"sum_ky": "Алдамчылар канал жарнамалашты.", "sum_ru": "Мошенники продвигали канал t.me/pump_x.",
+                               "lvl": 1, "assets": [], "tone": "flat"})
+        check(bad3[0] is None, "булакта болсо да t.me — четке кагылат (%s)" % bad3[1])
+        bad4 = check_card(x2, {"sum_ky": "Алдамчылар @pump_x аккаунтун жарнамалашты.", "sum_ru": "Crypto.com предупредила пользователей.",
+                               "lvl": 1, "assets": [], "tone": "flat"})
+        check(bad4[0] is None, "булакта болсо да @аккаунт — четке кагылат (%s)" % bad4[1])
+        ok4 = check_card(x2, {"sum_ky": "Crypto.com колдонуучуларды эскертти.", "sum_ru": "Crypto.com предупредила пользователей.",
+                              "lvl": 1, "assets": [], "tone": "flat"})
+        check(ok4[0] is not None, "булактагы бренд Crypto.com — өтөт (%s)" % ok4[1])
+        # Лентанын көлөмү: кысылган «бомба» эс тутумду бүтүрбөйт
+        bomb = zlib.compressobj(9, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+        bomb = bomb.compress(b"\0" * (MAX_FEED + 1024)) + bomb.flush()
+        try:
+            ungzip(bomb)
+            check(False, "gzip > MAX_FEED — ката болушу керек")
+        except ValueError:
+            check(True, "gzip > MAX_FEED (%d КБ кысылган) — четке кагылат" % (len(bomb) >> 10))
+        small = zlib.compressobj(9, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+        small = small.compress(b"<rss/>") + small.flush()
+        check(ungzip(small) == b"<rss/>", "кадимки gzip — ачылат")
 
         print("2b) Аракеттер: четке кагылган карточка ар иштетүүдө кайра төлөнбөйт (CARD_TRIES=%d)" % CARD_TRIES)
         bad = {"sum_ky": "Биткоин 24 саатта 5% өстү.", "sum_ru": "Биткоин вырос на 5% за 24 часа.", "lvl": 1, "assets": ["btc"], "tone": "up"}
