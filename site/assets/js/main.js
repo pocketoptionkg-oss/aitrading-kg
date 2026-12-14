@@ -54,6 +54,7 @@
     '<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>' +
     '<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>' +
     '<symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0"/><path d="m12 17 4.2-5.2"/><circle cx="12" cy="17" r="1.4"/><path d="M7 12.5l-.9-.6M12 8.5V7.4M17 12.5l.9-.6"/></symbol>' +
+    '<symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/><path d="m6.5 12.5 3.2-3.2 2.6 2.4 4.7-4.7"/><path d="M14.4 7h2.6v2.6"/></symbol>' +
     "</svg>";
 
   /* ---------- Негизги бөлүмдөр: сол жактагы тилке (ПК), ылдыйкы панель жана «Баары» (телефон) ---------- */
@@ -65,6 +66,7 @@
     { id: "news", href: "news.html", icon: "i-news", k: "rail.news", kg: "Жаңылыктар" },
     { id: "calendar", panel: "calendar", icon: "i-cal", k: "rail.calendar", kg: "Календарь" },
     { id: "analyzer", href: "analyzer.html", icon: "i-chart", k: "rail.analyzer", kg: "Анализатор" },
+    { id: "terminal", href: "terminal.html", icon: "i-term", k: "rail.terminal", kg: "Машыгуу" },
     { id: "learn", href: "learn.html", icon: "i-book", k: "rail.learn", kg: "Окуу" },
     { id: "tools", href: "tools.html", icon: "i-gauge", k: "rail.tools", kg: "Куралдар" },
     { id: "security", href: "security.html", icon: "i-shield", k: "rail.security", kg: "Коопсуздук" },
@@ -134,6 +136,7 @@
     '<a href="learn.html" data-i18n="nav.learn">Окуу</a>' +
     '<a href="index.html#brokers" data-i18n="nav.brokers">Брокерлер</a>' +
     '<a href="tools.html" data-i18n="rail.tools">Куралдар</a>' +
+    '<a href="terminal.html" data-i18n="nav.terminal">Машыгуу терминалы</a>' +
     '<a href="security.html" data-i18n="rail.security">Коопсуздук</a>' +
     '<a href="traders.html" data-i18n="rail.traders">Трейдерлер</a>' +
     '<a href="#" data-install data-i18n="nav.app">📲 Телефонго орнотуу</a>' +

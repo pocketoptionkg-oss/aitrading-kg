@@ -572,6 +572,8 @@ window.AITRADING_I18N = {
     "rail.tools": "Инструменты",
     "rail.security": "Безопасность",
     "rail.traders": "Трейдеры",
+    "rail.terminal": "Тренажёр",
+    "nav.terminal": "Тренажёр-терминал",
     "rail.bot": "Бот",
     "rail.app": "Приложение",
     "tab.more": "Все",
