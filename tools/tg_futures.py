@@ -47,7 +47,9 @@ SAME_SYM_MS = 8 * 3600 * 1000                                               # о
 def _tp(v):
     try:
         a, b = [float(x) for x in (v or "").split(",")]
-        return a, b
+        if 0 < a < b <= 10:                      # nan/inf/терс/тескери маанилер — демейкиге
+            return a, b
+        return 1.0, 2.0
     except ValueError:
         return 1.0, 2.0
 
@@ -337,7 +339,7 @@ def analyze(sym, hz):
         dist = min(max(sl - last, 1.0 * a), 3.0 * a)
         sl = last + dist
     row.update({"entry": rnd(last), "zone": [rnd(last - 0.25 * a), rnd(last + 0.25 * a)], "sl": rnd(sl),
-                "tp1": rnd(last + d * 1.5 * dist), "tp2": rnd(last + d * 3.0 * dist),
+                "tp1": rnd(last + d * 1.5 * dist), "tp2": rnd(last + d * 3.0 * dist), "rr": [1.5, 3.0],
                 "_cs": [{k: c[k] for k in ("time", "open", "high", "low", "close")} for c in cs[-64:]]})
     return row
 
