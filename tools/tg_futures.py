@@ -10,6 +10,7 @@
   4. Ар бир монетада бир агымга бир ачык соода; күнүнө: кыска ≤ 4, орто ≤ 2.
 Натыйжалар ойлоп табылбайт: TP/SL BingX'тин 1 мүнөттүк шамдарынын high/low'у боюнча текшерилет.
 """
+import datetime
 import json
 import math
 import os
@@ -106,7 +107,7 @@ TX = {
         "r_tp1": "🎯 TP1 алынды · стоп кирүү баасына (безубыток) жылдырылды",
         "r_tp2": "✅ ПЛЮС · TP2 алынды", "r_sl": "❌ МИНУС · стоп-лосс", "r_be": "✅ ПЛЮС · TP1 алынды, калганы безубыток менен жабылды",
         "r_exp_w": "✅ ПЛЮС · мөөнөт бүттү, рыноктук баа менен жабылды", "r_exp_l": "❌ МИНУС · мөөнөт бүттү, рыноктук баа менен жабылды",
-        "stats": "Фьючерс статистикасы (акыркы {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Фьючерс статистикасы: плюс {w} · минус {l}",
+        "stats": "Фьючерс статистикасы ({d} бери, акыркы {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Фьючерс статистикасы ({d} бери, жаңы стратегия): плюс {w} · минус {l}",
     },
     "ru": {
         "h_short": "ФЬЮЧЕРС · КРАТКОСРОК", "h_mid": "ФЬЮЧЕРС · СРЕДНЕСРОК",
@@ -118,7 +119,7 @@ TX = {
         "r_tp1": "🎯 TP1 взят · стоп перенесён в безубыток (цена входа)",
         "r_tp2": "✅ ПЛЮС · TP2 взят", "r_sl": "❌ МИНУС · стоп-лосс", "r_be": "✅ ПЛЮС · TP1 взят, остаток закрыт в безубыток",
         "r_exp_w": "✅ ПЛЮС · срок вышел, закрыто по рынку", "r_exp_l": "❌ МИНУС · срок вышел, закрыто по рынку",
-        "stats": "Статистика фьючерсов (последние {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Статистика фьючерсов: плюс {w} · минус {l}",
+        "stats": "Статистика фьючерсов (с {d}, последние {n}): плюс {w} · минус {l} · {pc}%", "stats_few": "Статистика фьючерсов (с {d}, новая стратегия): плюс {w} · минус {l}",
     },
 }
 
@@ -432,15 +433,33 @@ def bingx_ref():
     return _REF["u"]
 
 
+# 15.12 автор: «эсепти 00дөн баштап статистика жүргүз» — жаңы стратегия (стоп 3 ATR, TP 1R/2R, 24 с) 15.12 00:00 (Бишкек) кийин
+# ачылган соодалар гана эсептелет. Мурдагыдай бардыгын эсептөө: TG_FUT_STATS_FROM=0. Башка күн: TG_FUT_STATS_FROM=2026-12-20
+def _stats_from():
+    v = (os.environ.get("TG_FUT_STATS_FROM") or "2026-12-15").strip()
+    if v == "0":
+        return 0, ""
+    try:
+        y, m, d = [int(x) for x in v.split("-")]
+        return int((datetime.datetime(y, m, d) - datetime.timedelta(hours=6) - datetime.datetime(1970, 1, 1)).total_seconds() * 1000), "%02d.%02d" % (d, m)
+    except ValueError:
+        return 0, ""
+
+
 def stats(hist, lang):
     L = TX.get(lang, TX["kg"])
-    a = [h for h in hist if h.get("res") in (0, 1)][-50:]
+    t_from, d = _stats_from()
+    a = [h for h in hist if h.get("res") in (0, 1) and h.get("t0", 0) >= t_from][-50:]
     if not a:
         return None
     w = sum(1 for h in a if h["res"] == 1)
+    if not d:
+        if len(a) < 10:
+            return L["stats_few"].split(" (")[0] + ": " + L["stats_few"].split(": ", 1)[1].format(w=w, l=len(a) - w)
+        return L["stats"].replace(" ({d} бери, ", " (").replace(" (с {d}, ", " (").format(n=len(a), w=w, l=len(a) - w, pc=int(round(w / len(a) * 100)))
     if len(a) < 10:
-        return L["stats_few"].format(w=w, l=len(a) - w)
-    return L["stats"].format(n=len(a), w=w, l=len(a) - w, pc=int(round(w / len(a) * 100)))
+        return L["stats_few"].format(d=d, w=w, l=len(a) - w)
+    return L["stats"].format(d=d, n=len(a), w=w, l=len(a) - w, pc=int(round(w / len(a) * 100)))
 
 
 def msg_update(tr, kind, price, hist, lang):
