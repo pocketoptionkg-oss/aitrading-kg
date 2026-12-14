@@ -13,6 +13,7 @@
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -99,7 +100,7 @@ TX = {
         "zone": "Кирүү зонасы", "sl": "Стоп-лосс", "tp1": "Тейк-профит 1", "tp2": "Тейк-профит 2",
         "rr": "Тобокелдик/пайда", "valid": "Жарактуу", "tf_short": "15 мүн шамдар · {h} саатка чейин", "tf_mid": "4 саат шамдар · 4 күнгө чейин",
         "prob": "ыктымалдык", "model": "Модель: тест {a} / жөнөкөй {b}",
-        "risk": "Плечо 1–3x · бир соодага депозиттин 1–2%",
+        "risk": "Плечо 1–3x · бир соодага депозиттин 1–2%", "open_fut": "BingX'те {c} фьючерсин ачуу", "reg_bx": "Катталуу",
         "r_tp1": "🎯 TP1 алынды · стоп кирүү баасына (безубыток) жылдырылды",
         "r_tp2": "✅ ПЛЮС · TP2 алынды", "r_sl": "❌ МИНУС · стоп-лосс", "r_be": "✅ ПЛЮС · TP1 алынды, калганы безубыток менен жабылды",
         "r_exp_w": "✅ ПЛЮС · мөөнөт бүттү, рыноктук баа менен жабылды", "r_exp_l": "❌ МИНУС · мөөнөт бүттү, рыноктук баа менен жабылды",
@@ -111,7 +112,7 @@ TX = {
         "zone": "Зона входа", "sl": "Стоп-лосс", "tp1": "Тейк-профит 1", "tp2": "Тейк-профит 2",
         "rr": "Риск/прибыль", "valid": "Действует", "tf_short": "свечи 15 мин · до {h} часов", "tf_mid": "свечи 4 часа · до 4 дней",
         "prob": "вероятность", "model": "Модель: тест {a} / угадывание {b}",
-        "risk": "Плечо 1–3x · на сделку 1–2% депозита",
+        "risk": "Плечо 1–3x · на сделку 1–2% депозита", "open_fut": "Открыть фьючерс {c} на BingX", "reg_bx": "Регистрация",
         "r_tp1": "🎯 TP1 взят · стоп перенесён в безубыток (цена входа)",
         "r_tp2": "✅ ПЛЮС · TP2 взят", "r_sl": "❌ МИНУС · стоп-лосс", "r_be": "✅ ПЛЮС · TP1 взят, остаток закрыт в безубыток",
         "r_exp_w": "✅ ПЛЮС · срок вышел, закрыто по рынку", "r_exp_l": "❌ МИНУС · срок вышел, закрыто по рынку",
@@ -395,11 +396,38 @@ def msg_signal(tr, lang):
              "🛑 %s: <b>%s</b>" % (e(L["sl"]), money(tr["sl"])),
              "✅ %s: <b>%s</b>" % (e(L["tp1"]), money(tr["tp1"])),
              "🏆 %s: <b>%s</b>" % (e(L["tp2"]), money(tr["tp2"])),
-             "⚖️ %s: 1 : %g / 1 : %g · %s %.2f%%" % (e(L["rr"]), (tr.get("rr") or [1.5, 3])[0], (tr.get("rr") or [1.5, 3])[1], e(L["sl"]).lower(), risk / tr["entry"] * 100),
+             "⚖️ %s: 1 : %g / 1 : %g · %s %.2f%%" % (e(L["rr"]), (tr.get("rr") or [1, 2])[0], (tr.get("rr") or [1, 2])[1], e(L["sl"]).lower(), risk / tr["entry"] * 100),
              "⏱ %s" % e(L["tf_" + tr["hz"]].format(h=hold_h(tr))),
              "🧠 " + e(L["model"].format(a=S.pct(tr["acc"]), b=S.pct(tr["bl"]))),
-             S.LINE, "⚙️ %s" % e(L["risk"]), hashtag(tr["sym"])]
+             S.LINE, "⚙️ %s" % e(L["risk"])]
+    if os.environ.get("TG_FUT_LINK", "1") != "0":       # 14.12 автор: «шилтеме BingX фьючерсине болсун» (BinoDex'тин ордуна)
+        ct = (contracts() or {}).get(tr["sym"], tr["sym"] + "-USDT")
+        ln = '📲 <a href="%s">%s</a>' % (e(BINGX_FUT_URL % ct), e(L["open_fut"].format(c=ct)))
+        ref = bingx_ref()
+        if ref:
+            ln += ' · <a href="%s">%s</a>' % (e(ref), e(L["reg_bx"]))
+        lines.append(ln)
+    lines.append(hashtag(tr["sym"]))
     return "\n".join(lines)
+
+
+BINGX_FUT_URL = "https://bingx.com/ru/perpetual/%s"
+_REF = {"t": 0, "u": ""}
+
+
+def bingx_ref():
+    """Автордун BingX рефкасы: боттун өзүнүкү (tg_signals.BOT_REF_URLS) же сайттын config.js'индеги BINGX_REF_URL."""
+    if time.time() - _REF["t"] > 600:
+        u = (S.BOT_REF_URLS.get("bingx") or "").strip()
+        if not u:
+            try:
+                with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site", "assets", "js", "config.js"), encoding="utf-8") as f:
+                    m = re.search(r'BINGX_REF_URL\s*:\s*"(https://[^"]+)"', f.read())
+                u = m.group(1) if m else ""
+            except OSError:
+                u = ""
+        _REF.update(t=time.time(), u=u if u.startswith("https://") else "")
+    return _REF["u"]
 
 
 def stats(hist, lang):

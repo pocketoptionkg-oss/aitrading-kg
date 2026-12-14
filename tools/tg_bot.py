@@ -88,6 +88,20 @@ def _js_map(js, name):
     return {k: v for k, v in re.findall(r'"?([A-Za-z0-9_@-]+)"?\s*:\s*"([^"]*)"', m.group(1))} if m else {}
 
 
+# 14.12 автор: «боттогу BinoDex катталуу шилтемесин алып сал». Демейки — BinoDex шилтемеси жана тандоосу көрүнбөйт.
+# Мурунку абалга кайтаруу: TG_BD_REF=1. BinoDex'теги эски мүчөлөрдүн ID/толуктоо текшерүүсү иштей берет.
+BD_REF_ON = os.environ.get("TG_BD_REF", "0") == "1"
+
+
+def brokers_kb():
+    return ik([[("BingX", "reg:bingx")] + ([("BinoDex", "reg:binodex")] if BD_REF_ON else [])])
+
+
+def reg_choose(u):
+    t = T(u, "reg_choose")
+    return t if BD_REF_ON else "\n".join(x for x in t.split("\n") if "BinoDex" not in x)
+
+
 def ref_links():
     """Партнёрдук шилтемелер сайттагы config.js'тен (бир булак). Заглушка болсо — None."""
     js = _config_js()
@@ -99,6 +113,8 @@ def ref_links():
     for k, v in S.BOT_REF_URLS.items():                # боттун өз шилтемеси (12.12: сайтта BinoDex жок)
         if v.startswith("https://"):
             out[k] = v
+    if not BD_REF_ON:
+        out["binodex"] = None
     return out
 
 
@@ -1160,7 +1176,7 @@ class App:
             if not u.get("wa") and not self.is_admin(uid):
                 self.db.upd(uid, step="wa")
                 return self.send(uid, T(u, "ask_wa"))
-            return self.send(uid, T(u, "reg_choose"), ik([[("BingX", "reg:bingx"), ("BinoDex", "reg:binodex")]]))
+            return self.send(uid, reg_choose(u), brokers_kb())
         if act == "signals":
             return self.show_signals(u)
         if act == "learn":
@@ -1188,7 +1204,7 @@ class App:
 
     # ---------- Катталуу ----------
     def show_broker(self, u, b, mid=None):
-        ref = self.partners.ref_for(u, b) or self.refs.get(b)
+        ref = (self.partners.ref_for(u, b) if b != "binodex" or BD_REF_ON else None) or self.refs.get(b)
         name = "BingX" if b == "bingx" else "BinoDex"
         code = ref_codes().get(b)
         oauth = b == "binodex" and oauth_ready()
@@ -1238,7 +1254,7 @@ class App:
             self.db.x("INSERT OR IGNORE INTO leads(id,t,wa,name,broker,lang,page,country,src,tg_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
                       (lid, S.now_ms(), wa, u.get("first_name") or "", "", u.get("lang") or "kg", "bot", "", "bot", uid))
             self.lead_note(lid, "бот", "%s · %s" % (E(mask_wa(wa)), self.user_link(u)))
-            return self.send(uid, T(u, "wa_ok"), ik([[("BingX", "reg:bingx"), ("BinoDex", "reg:binodex")]]))
+            return self.send(uid, T(u, "wa_ok"), brokers_kb())
         if step.startswith("id:"):
             b = step[3:]
             tid = re.sub(r"\s+", "", text)
