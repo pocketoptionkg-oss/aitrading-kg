@@ -264,7 +264,8 @@
       if (document.hidden || !self.scanKey) return;
       if (!self.best || Date.now() - self.best.t > self.scanEvery()) self.scanSoon(400);
     });
-    AT.onLang(function () { self.texts(); self.refreshSymLabel(); self.updateBell(); self.renderBest(); if (self.res && !self.busy) { if (self.data && self.data.source === "live") self.renderSignal(true); else self.renderResult(); self.fillAgents(); } });
+    // талдоо жүрүп жатса — жыйынтык карточкасы талдоо бүткөндө жаңы тилде кайра тартылат
+    AT.onLang(function () { self.texts(); self.refreshSymLabel(); self.updateBell(); self.renderBest(); if (self.busy) self._relang = true; else self.relangResult(); });
 
     // Текшерүү файлы биринчи скандан кеч келсе — ⭐ тизмесин жаңы эреже менен кайра түзөбүз
     if (AIENG.calib) AIENG.calib().then(function (c) { CAL = c; if (c && self.best && !self.best.closed && !self.scanning) self.scanSoon(400); });
@@ -496,6 +497,14 @@
     AT.notify("⭐ " + top.name + " · " + dirTxt(top) + " · " + dirP(top),
       (fx ? "Forex · " + expTxt(B.exp) : "BingX · " + T("aia.h_1h")) + " · " + calTag(top) + ". " + T("ntf.honest"),
       "forecast.html?s=" + encodeURIComponent(top.base) + (fx ? "&exp=" + B.exp : ""), "aitrading-best");
+  };
+
+  /** Тил алмашканда жыйынтык карточкасын кайра тартуу (талдоо учурунда алмашса — бүткөндө). */
+  Analyst.prototype.relangResult = function () {
+    this._relang = false;
+    if (!this.res) return;
+    if (this.data && this.data.source === "live") this.renderSignal(true); else this.renderResult();
+    this.fillAgents();
   };
 
   /* ---------- Сүйлөм көбүгү (паукка жабышып жүрөт) ---------- */
@@ -801,6 +810,7 @@
       if (!alive()) return;
       self.busy = false;
       self.root.classList.remove("busy");
+      if (self._relang) self.relangResult();
       // Рынок же экспирация алмашса — «⭐ эң мыктыны» кайра издейбиз
       var key = self.mkt + ":" + (self.mkt === "binodex" ? self.exp : "1h");
       if (self.scanKey !== key) { self.scanKey = key; self.renderBest(); self.scanSoon(600); }
