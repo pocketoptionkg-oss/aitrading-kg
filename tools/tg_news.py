@@ -706,7 +706,9 @@ class NewsDesk:
 
     @staticmethod
     def slim(x):
-        keep = ("id", "kind", "src", "url", "t", "orig", "ru", "ky", "desc_ru", "desc_ky", "cat", "tp", "imp", "n", "sym", "author", "img", "who", "who_ru", "who_ky")
+        # «as» — активдер (news_feed.assets_of), «ai» — ИИ-карточка (бот түзбөйт, бар болсо гана өтөт); «_d» — жарыяланбайт
+        keep = ("id", "kind", "src", "url", "t", "orig", "ru", "ky", "desc_ru", "desc_ky", "cat", "tp", "imp", "n", "sym", "author", "img",
+                "who", "who_ru", "who_ky", "as", "ai")
         return {k: x[k] for k in keep if x.get(k) not in (None, "", [])}
 
     def maybe_post(self, items, new, now):

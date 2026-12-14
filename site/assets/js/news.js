@@ -39,6 +39,231 @@
   }
   var AVATAR = '<img class="nf-ava" src="assets/img/author-avatar.webp" width="20" height="20" alt="" loading="lazy">';
 
+  /* ---------- Активдер: news.json → main[].as (tools/news_pics.py ASSETS менен бирдей id'лер) ----------
+     l — белги, g — топ, n — аты [KY, RU], b — крипто базасы, fx — bingx.json forex[].code,
+     u — bingx.json stocks[].under (индекстер — ETF токени), tv — TradingView символу (AT.openChart), ai — forecast.html'де бар. */
+  var ASSET = {
+    btc: { l: "BTC/USDT", g: "crypto", b: "BTC", n: ["Биткоин", "Биткоин"] },
+    eth: { l: "ETH/USDT", g: "crypto", b: "ETH", n: ["Эфириум", "Эфириум"] },
+    sol: { l: "SOL/USDT", g: "crypto", b: "SOL", n: ["Solana", "Solana"] },
+    xrp: { l: "XRP/USDT", g: "crypto", b: "XRP", n: ["XRP", "XRP"] },
+    bnb: { l: "BNB/USDT", g: "crypto", b: "BNB", n: ["BNB", "BNB"] },
+    doge: { l: "DOGE/USDT", g: "crypto", b: "DOGE", n: ["Dogecoin", "Dogecoin"] },
+    ton: { l: "TON/USDT", g: "crypto", b: "TON", n: ["Toncoin", "Toncoin"] },
+    ada: { l: "ADA/USDT", g: "crypto", b: "ADA", n: ["Cardano", "Cardano"] },
+    link: { l: "LINK/USDT", g: "crypto", b: "LINK", n: ["Chainlink", "Chainlink"] },
+    avax: { l: "AVAX/USDT", g: "crypto", b: "AVAX", n: ["Avalanche", "Avalanche"] },
+    trx: { l: "TRX/USDT", g: "crypto", b: "TRX", n: ["TRON", "TRON"] },
+    gold: { l: "XAU/USD", g: "metal", fx: "XAUUSD", ai: 1, tv: "OANDA:XAUUSD", n: ["Алтын", "Золото"] },
+    silver: { l: "XAG/USD", g: "metal", fx: "XAGUSD", ai: 1, tv: "OANDA:XAGUSD", n: ["Күмүш", "Серебро"] },
+    oil: { l: ["Мунай", "Нефть"], g: "other", tv: "TVC:UKOIL", n: ["Мунай (Brent/WTI)", "Нефть (Brent/WTI)"] },
+    dxy: { l: "DXY", g: "other", tv: "TVC:DXY", n: ["Доллар индекси", "Индекс доллара"] },
+    eurusd: { l: "EUR/USD", g: "fx", fx: "EURUSD", ai: 1, tv: "FX:EURUSD", n: ["Евро / доллар", "Евро / доллар"] },
+    usdjpy: { l: "USD/JPY", g: "fx", fx: "USDJPY", ai: 1, tv: "FX:USDJPY", n: ["Доллар / иена", "Доллар / иена"] },
+    gbpusd: { l: "GBP/USD", g: "fx", fx: "GBPUSD", ai: 1, tv: "FX:GBPUSD", n: ["Фунт / доллар", "Фунт / доллар"] },
+    usdcny: { l: "USD/CNY", g: "fx", tv: "FX_IDC:USDCNY", n: ["Доллар / юань", "Доллар / юань"] },
+    usdrub: { l: "USD/RUB", g: "fx", tv: "FX_IDC:USDRUB", n: ["Доллар / рубль", "Доллар / рубль"] },
+    sp500: { l: "S&P 500", g: "idx", u: "AMEX:SPY", tv: "FOREXCOM:SPXUSD", n: ["S&P 500", "S&P 500"] },
+    nasdaq: { l: "Nasdaq", g: "idx", u: "NASDAQ:QQQ", tv: "FOREXCOM:NSXUSD", n: ["Nasdaq", "Nasdaq"] },
+    tsla: { l: "TSLA", g: "stock", u: "NASDAQ:TSLA", n: ["Tesla", "Tesla"] },
+    nvda: { l: "NVDA", g: "stock", u: "NASDAQ:NVDA", n: ["Nvidia", "Nvidia"] },
+    aapl: { l: "AAPL", g: "stock", u: "NASDAQ:AAPL", n: ["Apple", "Apple"] },
+    msft: { l: "MSFT", g: "stock", u: "NASDAQ:MSFT", n: ["Microsoft", "Microsoft"] },
+    amzn: { l: "AMZN", g: "stock", u: "NASDAQ:AMZN", n: ["Amazon", "Amazon"] },
+    meta: { l: "META", g: "stock", u: "NASDAQ:META", n: ["Meta", "Meta"] },
+    googl: { l: "GOOGL", g: "stock", u: "NASDAQ:GOOGL", n: ["Alphabet (Google)", "Alphabet (Google)"] },
+    mstr: { l: "MSTR", g: "stock", u: "NASDAQ:MSTR", n: ["Strategy", "Strategy"] },
+    coin: { l: "COIN", g: "stock", u: "NASDAQ:COIN", n: ["Coinbase", "Coinbase"] }
+  };
+  function lab(a) { return Array.isArray(a.l) ? a.l[L() === "ru" ? 1 : 0] : a.l; }   // белги: бир же [KY, RU]
+  function tvOf(a) { return a.tv || (a.g === "crypto" ? "BINANCE:" + a.b + "USDT" : a.u); }
+  function fin(v) { return typeof v === "number" && isFinite(v); }
+
+  /* Элементтин активдери: белгилүү id'лер гана, кайталанбай, ≤ 3 (эски элементтерде «as» жок — чип да жок) */
+  function asOf(x) {
+    var out = [];
+    (Array.isArray(x && x.as) ? x.as : []).forEach(function (id) {
+      if (typeof id === "string" && Object.prototype.hasOwnProperty.call(ASSET, id) && out.indexOf(id) < 0 && out.length < 3) out.push(id);
+    });
+    return out;
+  }
+  /* ИИ-кыскача: учурдагы тилде; KG режиминде кыргызчасы жок болсо — орусчасы «RU» белгиси менен */
+  function aiText(x) {
+    var a = x && x.ai;
+    if (!a || typeof a !== "object") return null;
+    function s(v) { return typeof v === "string" && v.trim() ? v.trim().slice(0, 420) : ""; }
+    if (L() === "ru") return s(a.ru) ? { text: s(a.ru), ruOnly: false } : null;
+    if (s(a.ky)) return { text: s(a.ky), ruOnly: false };
+    return s(a.ru) ? { text: s(a.ru), ruOnly: true } : null;
+  }
+  /* Таасир: ИИ'нин баасы, жок болсо «Шашылыш» → 3, «Маанилүү» → 2, болбосо көрсөтүлбөйт */
+  function lvlOf(x) {
+    var v = x && x.ai && x.ai.lvl;
+    if (v === 1 || v === 2 || v === 3) return v;
+    return x.imp === "hot" ? 3 : x.imp === "top" ? 2 : 0;
+  }
+  function toneOf(x) {
+    var v = x && x.ai && x.ai.tone;
+    return (v === "up" || v === "flat" || v === "down") && asOf(x).length ? v : null;
+  }
+
+  /* ---------- Жандуу %: крипто — ATAlerts пульсу, жетпегени — Binance (бир пакет), запасы — bingx.json top[];
+     FX жана металлдар — bingx.json forex[].chg; акциялар жана индекстер — bingx.json stocks[] (under боюнча) ---------- */
+  var bx = null;                                 // assets/data/bingx.json (BingX'те барбы + запас %)
+  var PX = {}, pxAt = 0, pxBusy = false, noAlerts = false;
+  var BIN = ["https://api.binance.com", "https://data-api.binance.vision"];
+  function getJSON(url, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 8000);
+    return fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function binance24(bases, i) {
+    var syms = encodeURIComponent(JSON.stringify(bases.map(function (b) { return b + "USDT"; })));
+    return getJSON(BIN[i] + "/api/v3/ticker/24hr?type=MINI&symbols=" + syms, 8000).then(function (list) {
+      var m = {};
+      (Array.isArray(list) ? list : []).forEach(function (r) {
+        var o = +r.openPrice, c = +r.lastPrice;
+        if (o > 0 && c > 0) m[String(r.symbol).replace(/USDT$/, "")] = (c / o - 1) * 100;
+      });
+      return m;
+    }).catch(function (e) { if (i + 1 < BIN.length) return binance24(bases, i + 1); throw e; });
+  }
+  function pulse() { var s = window.ATAlerts && ATAlerts.state(); return s && s.pulse ? s.pulse : null; }
+  function stockTok(u) { return bx ? (bx.stocks || []).filter(function (s) { return s.under === u; })[0] : null; }   // тизме көлөм боюнча — биринчиси эң активдүү
+  function pctOf(id) {
+    var a = ASSET[id], p;
+    if (!a) return null;
+    if (a.g === "crypto") {
+      var pl = pulse(), r = pl && pl.rows && pl.rows[a.b];
+      if (r && fin(r.c24)) return { v: r.c24, src: pl.src || "Binance" };
+      if (PX[a.b] && fin(PX[a.b])) return { v: PX[a.b], src: "Binance" };
+      p = bx && (bx.top || []).filter(function (t) { return t.base === a.b; })[0];
+      return p && fin(p.chg) ? { v: p.chg, src: "BingX" } : null;
+    }
+    if (!bx) return null;
+    if (a.fx) {
+      p = (bx.forex || []).filter(function (f) { return f.code === a.fx; })[0];
+      return p && fin(p.chg) ? { v: p.chg, src: "BingX" } : null;
+    }
+    if (a.u) {
+      p = stockTok(a.u);
+      return p && fin(p.chg) ? { v: p.chg, src: "BingX · " + p.base } : null;
+    }
+    return null;
+  }
+  function fmtPct(v) {
+    var s = Math.abs(v).toFixed(2);
+    if (+s === 0) return { t: "0.00%", c: "", a: "" };
+    return v > 0 ? { t: "+" + s + "%", c: "is-up", a: "▲" } : { t: "−" + s + "%", c: "is-dn", a: "▼" };
+  }
+  function pctInner(f) { return f ? (f.a ? '<i aria-hidden="true">' + f.a + "</i>" : "") + esc(f.t) : ""; }
+  function chipTitle(id, p) {
+    var a = ASSET[id], name = a.n[L() === "ru" ? 1 : 0];
+    return p ? tt("nf.pct_t", { a: name, src: p.src }) : tt("nf.nopct_t", { a: name });
+  }
+  /* Чип: басканда — өз график терезебиз (chartbox.js); % ордунда жаңырат ([data-as]) */
+  function chip(id) {
+    var a = ASSET[id], p = pctOf(id), f = p ? fmtPct(p.v) : null;
+    return '<button type="button" class="nf-as" data-as="' + esc(id) + '" data-nf-chart="' + esc(id) + '" title="' + esc(chipTitle(id, p)) + '">' +
+      "<b>" + esc(lab(a)) + '</b><span class="nf-pct ' + (f ? f.c : "") + '" data-v="' + esc(f ? f.t : "") + '">' + pctInner(f) + "</span></button>";
+  }
+  function paintPx() {
+    document.querySelectorAll("[data-as]").forEach(function (el) {
+      var id = el.getAttribute("data-as"), s = el.querySelector(".nf-pct");
+      if (!s || !ASSET[id]) return;
+      var p = pctOf(id), f = p ? fmtPct(p.v) : null, v = f ? f.t : "", old = s.getAttribute("data-v");
+      el.title = chipTitle(id, p);
+      if (old === v) return;
+      s.setAttribute("data-v", v);
+      s.className = "nf-pct " + (f ? f.c : "");
+      s.innerHTML = pctInner(f);
+      if (old && f && f.c) {                     // баа жаңырды — 0.6 с жарык (DESIGN.md § 6)
+        el.classList.remove("fl-up", "fl-dn");
+        void el.offsetWidth;
+        el.classList.add(f.c === "is-up" ? "fl-up" : "fl-dn");
+      }
+    });
+    needPx();
+  }
+  /* Себетте (alerts.js) жок монеталар — Binance'тен бир пакет менен; 2 мүнөттө бир жолудан көп эмес, өтмөк көрүнүп турганда гана */
+  function needPx() {
+    if (pxBusy || document.hidden || Date.now() - pxAt < 120000) return;
+    var st = window.ATAlerts && ATAlerts.state(), pl = pulse();
+    var basket = (window.ATAlerts && ATAlerts.rule && ATAlerts.rule.basket) || [];
+    var down = noAlerts || !!(st && st.err && !st.pulse), need = [];
+    document.querySelectorAll("[data-as]").forEach(function (el) {
+      var a = ASSET[el.getAttribute("data-as")];
+      if (!a || a.g !== "crypto" || need.indexOf(a.b) >= 0) return;
+      if (pl && pl.rows && pl.rows[a.b] && fin(pl.rows[a.b].c24)) return;
+      if (!down && basket.indexOf(a.b) >= 0) return;    // пульс өзү алып келет
+      need.push(a.b);
+    });
+    if (!need.length) return;
+    pxBusy = true;
+    pxAt = Date.now();
+    binance24(need, 0).then(function (m) {
+      need.forEach(function (b) { if (fin(m[b])) PX[b] = m[b]; });
+    }, function () { /* запас — bingx.json top[] (pctOf) */ }).then(function () { pxBusy = false; paintPx(); });
+  }
+
+  /* BingX'те соодалоого болобу (партнёрдук шилтеме config.js'те болсо гана). Форекс, мунай, DXY — баскыч жок (11.12) */
+  function tradeOf(id) {
+    var a = ASSET[id];
+    if (!a || !bx || !AT.refUrl("bingx")) return null;
+    if (a.g === "crypto") return (bx.spot || []).indexOf(a.b) >= 0 ? { p: a.b + "/USDT", id: id } : null;
+    if (id === "gold") {
+      var g = ["XAUT", "PAXG"].filter(function (b) { return (bx.spot || []).indexOf(b) >= 0 || (bx.stocks || []).some(function (s) { return s.base === b; }); })[0];
+      return g ? { p: g + "/USDT", tok: true, id: id } : null;
+    }
+    if (a.u) { var s = stockTok(a.u); return s ? { p: s.base + "/USDT", tok: true, id: id } : null; }
+    return null;
+  }
+  /* forecast.html: крипто — анализатордо маалыматы бар монета (bingx.json binance/kfiles), FX жана металлдар — FX_<код>; акциялар — жок */
+  function anOf(id) {
+    var a = ASSET[id];
+    if (!a || !bx) return null;
+    if (a.g === "crypto") return (bx.binance || []).indexOf(a.b) >= 0 || (bx.kfiles || []).indexOf(a.b) >= 0 ? { s: a.b, l: a.b } : null;
+    if (a.ai && (bx.forex || []).some(function (f) { return f.code === a.fx; })) return { s: "FX_" + a.fx, l: lab(a) };
+    return null;
+  }
+  function firstOf(ids, fn) { for (var i = 0; i < ids.length; i++) { var r = fn(ids[i]); if (r) return r; } return null; }
+  /* «Соода» — БИРИНЧИ (негизги) актив боюнча гана: форекс/DXY/мунай жаңылыгында үчүнчү актив (мис. алтын, BTC) аркылуу
+     BingX баскычы чыкпайт (11.12: форекс — баскычсыз); баскыч өз жубун атайт */
+  function tradeMain(ids) { return ids.length ? tradeOf(ids[0]) : null; }
+
+  function dots() { return '<span class="nf-dots" aria-hidden="true"><i></i><i></i><i></i></span>'; }
+  /* Посттун дареги — ушул эле бет + ?n=<id> (id URL'га коддолот, HTML'ге esc() менен) */
+  function postHref(x) { return "news.html?n=" + encodeURIComponent(x.id); }
+  function tradeLink(tr, cls, text) {
+    var u = AT.refUrl("bingx");
+    if (!u) return "";
+    /* data-ref: main.js өзү register_click санайт (page: news); data-rc — тизменин ичине реферал-код кутусу кошулбасын */
+    return '<a class="' + cls + '" href="' + esc(safeUrl(u)) + '" data-ref="bingx" data-rc target="_blank" rel="sponsored noopener" title="' +
+      esc(tt("nf.trade_t", { p: tr.p })) + '">' + esc(text) + "</a>";
+  }
+  /* Лентадагы карточканын «акылдуу» бөлүгү: ИИ-кыскача + таасир, активдер, тон, «Соода» */
+  function smart(x) {
+    var ai = aiText(x), ids = asOf(x), lvl = lvlOf(x), tone = toneOf(x), tr = tradeMain(ids), out = "";
+    if (ai) {
+      out += '<div class="nf-ai" data-nf-open="' + esc(x.id) + '"><span class="nf-ai-k">' + esc(AT.t("nf.ai_k")) +
+        (ai.ruOnly ? ' <abbr class="nf-ru" title="' + esc(AT.t("nf.ru_only_t")) + '">RU</abbr>' : "") + "</span><p>" + esc(ai.text) + "</p></div>";
+    }
+    var row = (lvl ? '<span class="nf-lvl lvl' + lvl + '" title="' + esc(AT.t("nf.lvl_h") + ": " + AT.t("nf.lvl" + lvl)) + '">' + dots(lvl) + esc(AT.t("nf.lvl_s" + lvl)) + "</span>" : "") +
+      ids.slice(0, 2).map(chip).join("") +
+      (tone ? '<span class="nf-tone tone-' + tone + '" title="' + esc(tt("nf.tone_t", { a: lab(ASSET[ids[0]]) })) + '">' + esc(AT.t("nf.tone_s_" + tone)) + "</span>" : "");
+    var trade = tr ? tradeLink(tr, "nf-trade", tt("nf.trade", { p: tr.p })) : "";
+    if (row || trade) {
+      /* «Соода» баскычынын жанында ар дайым көрүнгөн эскертүү: кеңеш/сигнал эмес, тобокел, 18+, өнөктөштүк шилтеме (title — сенсордо көрүнбөйт) */
+      out += '<div class="nf-ins" aria-live="off">' + row +
+        (trade ? '<span class="nf-tr"><small>' + esc(AT.t("nf.disc_s")) + "</small>" + trade + "</span>" : "") + "</div>";
+    }
+    return out;
+  }
+
   function card(x, kind) {
     var h = head(x), d = kind === "main" ? "" : body(x);
     var who = kind === "opinions" && x.who_ky ? '<span class="nf-who">' + esc(L() === "ru" ? x.who_ru : x.who_ky) + "</span>" : "";
@@ -57,9 +282,14 @@
       ? '<span class="nf-auth">' + esc(AT.t("nf.author")) + ": <b>" + esc(x.author) + "</b></span>"
       : '<span class="nf-tag" title="' + esc(AT.t("nf.by_t")) + '">' + AVATAR + "<b>" + esc(AT.t("nf.by")) + "</b></span>";
     var also = (x.also || []).map(function (a) { return '<a href="' + esc(safeUrl(a.url)) + '" target="_blank" rel="noopener nofollow">' + esc(a.src) + "</a>"; }).join(", ");
+    /* Башкы лента: аталыш — биздин сайттагы пост (news.html?n=…, лист-терезе), «Булак ↗» — түп нускасы */
+    var link = kind === "main"
+      ? '<a href="' + esc(postHref(x)) + '" data-nf-open="' + esc(x.id) + '" title="' + esc(AT.t("nf.open_t")) + '">'
+      : '<a href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener nofollow">';
     return '<article class="nf-item' + (img ? " has-img" : "") + '">' + img + '<div class="nf-main">' + meta +
-      '<h3 class="nf-h"><a href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener nofollow">' + esc(h.text) + "</a>" +
+      '<h3 class="nf-h">' + link + esc(h.text) + "</a>" +
       (h.ruOnly ? ' <abbr class="nf-ru" title="' + esc(AT.t("nf.ru_only_t")) + '">' + esc(AT.t("nf.ru_only")) + "</abbr>" : "") + "</h3>" +
+      (kind === "main" ? smart(x) : "") +
       (d ? '<p class="nf-d">' + esc(d) + "</p>" : "") +
       '<div class="nf-by">' + by +
       '<a class="nf-go" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener nofollow">' + esc(AT.t("nf.src")) + ": " + esc(x.src) + " ↗</a>" +
@@ -81,6 +311,7 @@
       list = list.slice(0, shown);
     } else if (kind === "ta") list = list.slice(0, 8);
     box.innerHTML = list.length ? list.map(function (x) { return card(x, kind); }).join("") : '<p class="nf-empty">' + esc(AT.t("nf.empty")) + "</p>";
+    if (kind === "main") needPx();
   }
 
   /* news.json + боттон келген жаңылары (ошол эле шилтеме эки жолу чыкпайт) */
@@ -106,7 +337,7 @@
     if (list.length < 3) list = list.concat(listOf("main").filter(function (x) { return list.indexOf(x) < 0; }).slice(0, 3 - list.length));
     box.innerHTML = list.map(function (x) {
       var h = head(x);
-      return '<li><a href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener nofollow">' + esc(h.text) + "</a>" +
+      return '<li><a href="' + esc(postHref(x)) + '" data-nf-open="' + esc(x.id) + '" title="' + esc(AT.t("nf.open_t")) + '">' + esc(h.text) + "</a>" +
         (h.ruOnly ? ' <abbr class="nf-ru" title="' + esc(AT.t("nf.ru_only_t")) + '">RU</abbr>' : "") +
         '<small>' + (x.imp ? '<span class="nf-imp imp-' + esc(x.imp) + '">' + esc(AT.t("nf.imp_" + x.imp)) + "</span> " : "") +
         esc(x.src) + ((x.n || 1) > 1 ? " · " + esc(tt("nf.n_src", { n: x.n })) : "") + " · " + esc(ago(x.t)) + "</small></li>";
@@ -199,8 +430,10 @@
     var hasKy = all.some(function (x) { return x.ky; });
     var names = [];
     (data.sources || []).forEach(function (s) { if (names.indexOf(s.name) < 0) names.push(s.name); });
+    var smartOn = (data.main || []).some(function (x) { return x.ai || asOf(x).length; });
     f.innerHTML = esc(tt("nf.upd", { d: fullDate(Date.parse(data.updated)) })) + " · " + esc(tt("nf.sources", { s: names.join(", ") })) + " " +
-      esc(AT.t(hasKy ? "nf.tr_ai" : "nf.tr_none"));
+      esc(AT.t(hasKy ? "nf.tr_ai" : "nf.tr_none")) +
+      (smartOn ? '<span class="nf-disc">' + esc(AT.t("nf.foot_disc")) + "</span>" : "");
   }
 
   function renderAll() {
@@ -222,10 +455,12 @@
   function setFresh(live) {
     var f = (live && live.fresh) || [];
     var sig = f.map(function (x) { return x.id; }).join(",");
-    if (sig === setFresh.sig) return;
+    liveSeen = true;
+    if (sig === setFresh.sig) { tryPending(); return; }
     setFresh.sig = sig;
     fresh = f;
     if (data) renderAll();
+    tryPending();
   }
 
   document.querySelectorAll("[data-news-tabs] button").forEach(function (b) {
@@ -240,10 +475,267 @@
   var moreBtn = document.querySelector("[data-nf-more]");
   if (moreBtn) moreBtn.addEventListener("click", function () { shown += PAGE; renderList("main"); });
 
+  /* ---------- Пост-барак: жаңылык биздин сайтта (news.html?n=<id>) ----------
+     Бир гана элемент, тизмелерден тышта — ар мүнөттөгү кайра чийүү аны бузбайт. ПКда — ортодо терезе,
+     телефондо — ылдыйдан толук экранга. Esc / × / фонду басуу жабат; фокус ичинде калат жана кайра кайтат.
+     Дарек history.replaceState менен гана өзгөрөт (бет кайра жүктөлбөйт, «Артка» тарыхы толбойт). */
+  var post = null, sheet = null, lastFocus = null, lastFrom = null, liveSeen = false;
+  var pendId = null;
+  try { pendId = new URLSearchParams(location.search).get("n"); } catch (e) { pendId = null; }
+  if (pendId !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(pendId)) { pendId = null; setUrl(null); }   // URL'дагы id эч качан HTML'ге түз коюлбайт
+
+  /* id боюнча; жок болсо — окуянын башка нускасынын id'си (also[].id): dedupe жаңы өкүлдү тандаса да эски ?n= шилтемеси ачылат */
+  function findMain(id) {
+    var list = listOf("main");
+    return list.filter(function (x) { return x.id === id; })[0] ||
+      list.filter(function (x) { return (x.also || []).some(function (a) { return a && a.id === id; }); })[0] || null;
+  }
+  function setUrl(id) {
+    try {
+      var u = new URL(location.href);
+      if (id) u.searchParams.set("n", id); else u.searchParams.delete("n");
+      if (u.href !== location.href) history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    } catch (e) { /* эски браузер — дарек өзгөрбөйт */ }
+  }
+  function shareUrl(x) { return location.origin + location.pathname + "?n=" + encodeURIComponent(x.id); }
+  /* ?n=<id>: news.json'до же боттун жаңыларында (fresh) болсо — ачабыз; /api/live келгенден кийин да жок болсо — эскирген */
+  function tryPending() {
+    if (!pendId || !data) return;
+    var x = findMain(pendId);
+    if (x) { pendId = null; openPost(x, "link"); return; }
+    if (liveSeen) { pendId = null; setUrl(null); AT.toast(AT.t("nf.gone")); }
+  }
+
+  function ensureSheet() {
+    if (sheet) return sheet;
+    sheet = document.createElement("div");
+    sheet.className = "nps";
+    sheet.hidden = true;
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-labelledby", "nps-h");
+    sheet.innerHTML = '<div class="nps-back" data-nps-close></div><article class="nps-win"></article>';
+    document.body.appendChild(sheet);
+    sheet.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t.closest) return;
+      if (t.closest("[data-nps-close]")) { closePost(); return; }
+      var sh = t.closest("[data-nps-share]");
+      if (sh) { sharePost(sh); return; }
+      var cp = t.closest("[data-nps-copy]");
+      if (cp && post) { copyLink(shareUrl(post), cp); AT.track("news_share", { m: "copy" }); return; }
+      if (t.closest("[data-nps-tg]")) { AT.track("news_share", { m: "tg" }); return; }
+      var an = t.closest("[data-nps-ai]");
+      if (an) AT.track("news_ai", { s: an.getAttribute("data-nps-ai") });
+    });
+    /* Tab терезенин ичинде айланат. document'те (барактын өзүндө эмес): фокус body'ге түшүп калса да (мис. график терезеси
+       кайра чийилген баскычка кайтара албаса) Tab кайра баракка кирет, артындагы бетке өтпөйт */
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab" || sheet.hidden) return;
+      if (window.ATChart && ATChart.isOpen && ATChart.isOpen()) return;   // үстүндөгү график терезеси өзү башкарат
+      var f = Array.prototype.filter.call(sheet.querySelectorAll("a[href], button:not([disabled])"), function (el) { return el.offsetParent !== null; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1], a = document.activeElement;
+      // фокус башка ачык терезеде (мис. ИИ-жардамчы панели) — анын Tab'ын тартып албайбыз; body'ге түшсө гана кайра баракка
+      if (a && a !== document.body && a !== document.documentElement && !sheet.contains(a)) return;
+      if (e.shiftKey && (a === first || f.indexOf(a) < 0)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || f.indexOf(a) < 0)) { e.preventDefault(); first.focus(); }
+    });
+    return sheet;
+  }
+
+  function renderPost() {
+    if (!sheet || sheet.hidden || !post) return;
+    var x = post, h = head(x), ids = asOf(x), ai = aiText(x), lvl = lvlOf(x), tone = toneOf(x);
+    var tr = tradeMain(ids), an = firstOf(ids, anOf), a0 = ids.length ? ASSET[ids[0]] : null;
+    var RU = function (on) { return on ? ' <abbr class="nf-ru" title="' + esc(AT.t("nf.ru_only_t")) + '">RU</abbr>' : ""; };
+    var also = (x.also || []).map(function (a) { return '<a href="' + esc(safeUrl(a.url)) + '" target="_blank" rel="noopener nofollow">' + esc(a.src) + "</a>"; }).join(", ");
+    var meta = '<div class="nps-meta">' +
+      (x.imp ? '<span class="nf-imp imp-' + esc(x.imp) + '" title="' + esc(AT.t("nf.imp_" + x.imp + "_t")) + '">' + esc(AT.t("nf.imp_" + x.imp)) + "</span>" : "") +
+      '<span class="nf-src">' + esc(x.src) + "</span>" +
+      '<time data-nps-ago datetime="' + new Date(x.t).toISOString() + '" title="' + esc(fullDate(x.t)) + '">' + esc(ago(x.t)) + "</time>" +
+      (x.n > 1 ? '<span class="nf-n">' + esc(tt("nf.n_src", { n: x.n })) + "</span>" : "") + "</div>";
+    /* 4 плашка: маалыматы жоктору чыкпайт, тор өзү ыңгайлашат. Телефондо (≤ 560) «Тийген активдер» — толук туурасы
+       (чиптер сыйбай калбасын); калгандары эки-экиден, так саны болсо акыркысы толук туурасы (nps-wide) */
+    var tiles = [];
+    if (lvl) tiles.push(['<div class="nps-tile', '"><span class="nps-k">' + esc(AT.t("nf.lvl_h")) + '</span><b class="nps-v nf-lvl lvl' + lvl + '">' + dots() + esc(AT.t("nf.lvl" + lvl)) + "</b></div>"]);
+    if (ids.length) tiles.push(['<div class="nps-tile nps-tile-as', '"><span class="nps-k">' + esc(AT.t("nf.as_h")) + '</span><div class="nps-chips">' + ids.map(chip).join("") + "</div></div>", 1]);
+    if (tone) tiles.push(['<div class="nps-tile', '" title="' + esc(tt("nf.tone_t", { a: lab(a0) })) + '"><span class="nps-k">' + esc(AT.t("nf.tone_h") + " · " + lab(a0)) + "</span>" +
+      '<b class="nps-v nf-tone tone-' + tone + '">' + esc(AT.t("nf.tone_" + tone)) + "</b></div>"]);
+    if (tr) tiles.push(['<div class="nps-tile nps-trade', '"><span class="nps-k">' + esc(AT.t("nf.trade_h")) + "</span>" + tradeLink(tr, "btn btn-blue btn-sm", AT.t("nf.trade_bx")) +
+      "<small>" + esc(tr.p + (tr.tok ? " · " + AT.t("nf.tok") : "")) + "</small></div>"]);
+    var rest = tiles.filter(function (t) { return !t[2]; });
+    if (rest.length % 2) rest[rest.length - 1][0] += " nps-wide";
+    tiles = tiles.map(function (t) { return t[0] + t[1]; });
+    var acts = (an ? '<a class="btn btn-ghost btn-sm" href="' + esc("forecast.html?s=" + encodeURIComponent(an.s)) + '" data-nps-ai="' + esc(an.s) + '">' + esc(tt("nf.ai_an", { a: an.l })) + "</a>" : "") +
+      (a0 ? '<button type="button" class="btn btn-ghost btn-sm" data-nf-chart="' + esc(ids[0]) + '">' + esc(AT.t("nf.chart")) + "</button>" : "") +
+      '<button type="button" class="btn btn-ghost btn-sm" data-nps-share aria-expanded="false">' + esc(AT.t("nf.share")) + "</button>" +
+      '<a class="btn btn-ghost btn-sm" href="' + esc(safeUrl(x.url)) + '" target="_blank" rel="noopener nofollow" data-nps-src>' + esc(AT.t("nf.read")) + "</a>";
+    var tg = "https://t.me/share/url?url=" + encodeURIComponent(shareUrl(x)) + "&text=" + encodeURIComponent(h.text);
+    var share = '<div class="nps-share" data-nps-sharebox hidden>' +
+      '<a class="btn btn-ghost btn-sm" href="' + esc(tg) + '" target="_blank" rel="noopener" data-nps-tg><svg aria-hidden="true"><use href="#i-tg"/></svg><span>' + esc(AT.t("nf.share_tg")) + "</span></a>" +
+      '<button type="button" class="btn btn-ghost btn-sm" data-nps-copy>' + esc(AT.t("nf.copy")) + "</button></div>";
+    /* Тобокелдик «Соода» баскычынын жанында — ар дайым (ИИ-кыскача / тон / шилтеме болгондо — тиешелүү сүйлөмдөр кошулат) */
+    var disc = [AT.t(ai ? "nf.disc_ai" : "nf.disc_info")];
+    if (tone) disc.push(AT.t("nf.disc_tone"));
+    disc.push(AT.t("nf.disc_risk"));
+    if (tr) disc.push(AT.t("nf.disc_ref"));
+    sheet.querySelector(".nps-win").innerHTML =
+      '<header class="nps-top">' + meta +
+      '<button type="button" class="nps-x" data-nps-close aria-label="' + esc(AT.t("nf.close")) + '" title="' + esc(AT.t("nf.close")) + '">×</button></header>' +
+      '<div class="nps-body">' +
+      '<h2 class="nps-h" id="nps-h">' + esc(h.text) + RU(h.ruOnly) + "</h2>" +
+      (also ? '<p class="nps-also">' + esc(AT.t("nf.also")) + " " + also + "</p>" : "") +
+      (ai ? '<section class="nps-ai"><h3>' + esc(AT.t("nf.ai_h")) + RU(ai.ruOnly) + "</h3><p>" + esc(ai.text) + "</p></section>" : "") +
+      (tiles.length ? '<div class="nps-tiles" aria-live="off">' + tiles.join("") + "</div>" : "") +
+      '<div class="nps-acts">' + acts + "</div>" + share +
+      '<p class="nps-note"><svg aria-hidden="true"><use href="#i-warn"/></svg><span>' + esc(disc.join(" ")) + "</span></p>" +
+      "</div>";
+    needPx();
+  }
+
+  /* Ачык барак кайра чийилгенде (bingx.json кечигип келди, тил алмашты) — фокус, прокрутка жана «Бөлүшүү» кутусу сакталат.
+     Фокустагы элемент туруктуу белгиси боюнча кайра табылат (тег + биринчи класс + data-атрибут же href) */
+  var FKEYS = ["data-nps-close", "data-nps-share", "data-nps-copy", "data-nps-tg", "data-nps-ai", "data-nps-src", "data-nf-chart", "data-ref", "href"];
+  function focusKey(el) {
+    for (var i = 0; el && el.hasAttribute && i < FKEYS.length; i++) {
+      if (el.hasAttribute(FKEYS[i])) return { tag: el.tagName, c: el.classList[0] || "", k: FKEYS[i], v: el.getAttribute(FKEYS[i]) };
+    }
+    return null;
+  }
+  function byKey(key) {
+    if (!key) return null;
+    return Array.prototype.filter.call(sheet.querySelectorAll(".nps-win a, .nps-win button"), function (el) {
+      return el.tagName === key.tag && (el.classList[0] || "") === key.c && el.getAttribute(key.k) === key.v;
+    })[0] || null;
+  }
+  function rerenderPost() {
+    if (!sheet || sheet.hidden || !post) return;
+    var a = document.activeElement, inside = a && a !== sheet && sheet.contains(a), key = inside ? focusKey(a) : null;
+    var b = sheet.querySelector(".nps-body"), top = b ? b.scrollTop : 0;
+    var box = sheet.querySelector("[data-nps-sharebox]"), shareOpen = !!(box && !box.hidden);
+    renderPost();
+    if (shareOpen) {
+      box = sheet.querySelector("[data-nps-sharebox]");
+      var sb = sheet.querySelector("[data-nps-share]");
+      if (box) box.hidden = false;
+      if (sb) sb.setAttribute("aria-expanded", "true");
+    }
+    b = sheet.querySelector(".nps-body");
+    if (b) b.scrollTop = top;
+    if (inside) {
+      var el = byKey(key) || sheet.querySelector(".nps-x");
+      try { el.focus({ preventScroll: true }); } catch (e) { /* */ }
+    }
+  }
+
+  function openPost(x, from) {
+    ensureSheet();
+    if (sheet.hidden) { lastFocus = document.activeElement; lastFrom = from || "feed"; }
+    post = x;
+    sheet.hidden = false;
+    document.documentElement.classList.add("nps-open");
+    renderPost();
+    var b = sheet.querySelector(".nps-body");
+    if (b) b.scrollTop = 0;
+    setUrl(x.id);
+    try { sheet.querySelector(".nps-x").focus({ preventScroll: true }); } catch (e) { /* */ }
+    AT.track("news_post", { id: x.id, from: from || "feed" });
+  }
+  function closePost() {
+    if (!sheet || sheet.hidden) return;
+    var id = post && post.id;
+    sheet.hidden = true;
+    document.documentElement.classList.remove("nps-open");
+    post = null;
+    setUrl(null);
+    /* Фокус кайра аталышка: лента ар мүнөттө кайра чийилет — эски элемент жок болсо, ошол id'дегисин АЧЫЛГАН жеринен
+       (лента же «Күндүн негизги фактылары») табабыз; ал жерде жок болсо — каалаган жеринен */
+    var back = lastFocus && lastFocus !== document.body && document.contains(lastFocus) ? lastFocus : null;
+    if (!back && id && lastFrom !== "link") {          // ?n= шилтемеден ачылса — кайтара турган жер жок, бет жылбайт
+      var linkIn = function (box) {
+        return box ? Array.prototype.filter.call(box.querySelectorAll("a[data-nf-open]"), function (a) { return a.getAttribute("data-nf-open") === id; })[0] : null;
+      };
+      back = linkIn(document.querySelector(lastFrom === "key" ? "[data-nkey]" : '[data-nf="main"]')) || linkIn(document);
+    }
+    if (back && back.focus) { try { back.focus({ preventScroll: !!(lastFocus && back === lastFocus) }); } catch (e) { /* */ } }
+    lastFocus = null;
+    lastFrom = null;
+  }
+  function sharePost(btn) {
+    if (!post) return;
+    var h = head(post), u = shareUrl(post);
+    /* Телефондо — системанын «Бөлүшүү» менюсу; ПКда — Telegram жана «көчүрүү» (Windows'тун терезеси ыңгайсыз) */
+    var touch = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    if (navigator.share && touch) {
+      navigator.share({ title: h.text, text: h.text, url: u }).then(function () { AT.track("news_share", { m: "native" }); }, function () { /* жокко чыгарды */ });
+      return;
+    }
+    var box = sheet.querySelector("[data-nps-sharebox]");
+    if (!box) return;
+    box.hidden = !box.hidden;
+    btn.setAttribute("aria-expanded", String(!box.hidden));
+    if (!box.hidden) { var f = box.querySelector("a, button"); if (f) f.focus(); }
+  }
+  function copyLink(u, btn) {
+    function done(ok) {
+      AT.toast(AT.t(ok ? "nf.copied" : "nf.copy_fail"));
+      if (btn && document.contains(btn)) { try { btn.focus({ preventScroll: true }); } catch (e) { /* */ } }
+    }
+    function legacy() {
+      var ta = document.createElement("textarea");
+      ta.value = u; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;opacity:0";
+      (sheet || document.body).appendChild(ta);   // терезенин ичинде — фокус диалогдон чыкпайт
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(u).then(function () { done(true); }, function () { done(legacy()); });
+    else done(legacy());
+  }
+  /* Esc — бир басуу = бир катмар. Капчурада (main.js'тин document'теги Esc'инен мурун) жана токтотулат: барак (же анын
+     үстүндөгү график) гана жабылат, кең экрандагы капталдагы панель (sp-dock) ачык калат */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !sheet || sheet.hidden) return;
+    e.stopPropagation();
+    if (window.ATChart && ATChart.isOpen && ATChart.isOpen()) { ATChart.close(); return; }   // алгач үстүндөгү график терезеси
+    closePost();
+  }, true);
+  /* Аталыш / ИИ-кыскача → пост-барак (Ctrl/Cmd/Shift/ортоңку баскыч — браузердин өз жолу: жаңы өтмөк);
+     актив чиби / «График» → өз график терезебиз */
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest) return;
+    var ch = e.target.closest("[data-nf-chart]");
+    if (ch) {
+      var cid = ch.getAttribute("data-nf-chart"), a = Object.prototype.hasOwnProperty.call(ASSET, cid) ? ASSET[cid] : null;
+      if (a) { e.preventDefault(); AT.openChart(tvOf(a), { title: lab(a) }); AT.track("news_chart", { a: cid }); }
+      return;
+    }
+    var op = e.target.closest("[data-nf-open]");
+    if (!op || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (op.tagName !== "A" && (e.target.closest("a, button") || String(window.getSelection ? window.getSelection() : "").length)) return;
+    var x = findMain(op.getAttribute("data-nf-open"));
+    if (!x) return;                                // табылбаса — кадимки шилтеме (бет ?n= менен ачылат)
+    e.preventDefault();
+    openPost(x, op.tagName !== "A" ? "summary" : op.closest("[data-nkey]") ? "key" : "title");
+  });
+
+  /* BingX'те барбы + FX/акциялардын % (assets/data/bingx.json, ар 2 саатта) */
+  fetch("assets/data/bingx.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (j) { bx = j && typeof j === "object" ? j : null; }, function () { /* жок — чиптер % жок, «Соода» жок */ })
+    .then(function () { if (data) renderList("main"); rerenderPost(); paintPx(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) paintPx(); });
+
   fetch("assets/data/news.json", { cache: "no-cache" }).then(function (r) {
     if (!r.ok) throw new Error(r.status);
     return r.json();
-  }).then(function (j) { data = j; }, function () { failed = true; }).then(renderAll);
+  }).then(function (j) { data = j; }, function () { failed = true; }).then(function () {
+    renderAll();
+    tryPending();
+    setTimeout(function () { liveSeen = true; tryPending(); }, 10000);   // /api/live келбесе да 10 с кийин чечебиз
+  });
 
   /* ---------- Твиттер (/api/live) ---------- */
   function renderAccounts() {
@@ -328,12 +820,12 @@
   var tries = 0;
   (function wait() {
     if (window.ATAlerts) {
-      ATAlerts.onUpdate(function (st, live) { renderPulse(st); renderTweets(live); setFresh(live); });
+      ATAlerts.onUpdate(function (st, live) { renderPulse(st); renderTweets(live); setFresh(live); paintPx(); });
       ntfRender();
       return;
     }
     if (++tries < 60) setTimeout(wait, 200);
-    else renderTweets(null);
+    else { renderTweets(null); noAlerts = true; liveSeen = true; tryPending(); paintPx(); }
   })();
 
   /* ---------- Техникалык анализ (TradingView виджети) ---------- */
@@ -373,7 +865,15 @@
     renderCal();
     ntfRender();
     if (window.ATAlerts) { renderPulse(ATAlerts.state()); renderTweets(ATAlerts.live()); }
+    rerenderPost();
   });
-  // «Х мүн мурун» жана «⏰ … кийин» эскирбесин
-  setInterval(function () { if (!document.hidden) { ["main", "opinions", "ta"].forEach(renderList); renderKey(); renderCal(); } }, 60000);
+  // «Х мүн мурун» жана «⏰ … кийин» эскирбесин (ачык пост-барак тизмеден тышта — анын убактысы гана жаңырат)
+  setInterval(function () {
+    if (document.hidden) return;
+    ["main", "opinions", "ta"].forEach(renderList);
+    renderKey();
+    renderCal();
+    var pa = sheet && !sheet.hidden && post && sheet.querySelector("[data-nps-ago]");
+    if (pa) pa.textContent = ago(post.t);
+  }, 60000);
 })();

@@ -1687,6 +1687,124 @@ h3 { font-weight: 500; font-size: 1rem; letter-spacing: -0.01em; }
   .nf-topics { padding: 10px 14px; }
 }
 
+/* Жаңылыктар 3 (14.12): «акылдуу» карточка — ИИ-кыскача, таасир, активдер жандуу % менен, тон, «Соода»;
+   пост-барак .nps (news.js). Жашыл/кызыл — баанын багыты гана (жебе менен); тон — жашыл эмес: жалбыз / кызгылт сары / боз. */
+.nf-ai { margin-top: 8px; padding: 8px 12px 9px; border-radius: 12px; cursor: pointer;
+  background: linear-gradient(100deg, rgba(92, 232, 170, 0.075), rgba(143, 125, 255, 0.05) 60%, rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(92, 232, 170, 0.18); transition: border-color 0.2s; }
+.nf-ai:hover { border-color: rgba(92, 232, 170, 0.4); }
+.nf-ai-k { display: block; font: 700 0.68rem/1.4 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mint); }
+.nf-ai p { margin: 2px 0 0; font-size: 0.88rem; line-height: 1.5; color: #cdd7e6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nf-ins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 0.76rem; color: var(--muted); }
+.nf-lvl, .nf-tone { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.nf-dots { display: inline-flex; gap: 3px; }
+.nf-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); }
+.lvl1 .nf-dots i:nth-child(1), .lvl2 .nf-dots i:nth-child(-n+2) { background: var(--yellow); }
+.lvl3 .nf-dots i { background: var(--risk); box-shadow: 0 0 6px rgba(255, 138, 61, 0.55); }
+.nf-tone { --tc: var(--muted); }
+.nf-tone::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--tc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 20%, transparent); }
+.nf-tone.tone-up { --tc: var(--mint); }
+.nf-tone.tone-down { --tc: var(--risk); }
+.nf-as { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; min-width: 0; max-width: 100%; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.04); color: var(--text); font: 600 0.76rem/1.2 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s; }
+.nf-as:hover { border-color: rgba(92, 232, 170, 0.5); background: rgba(255, 255, 255, 0.07); }
+.nf-as b { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* тар жерде белги кыскарат, % толук калат */
+.nf-pct { flex: none; color: var(--muted); }
+.nf-pct:empty { display: none; }
+.nf-pct.is-up { color: var(--mint); }
+.nf-pct.is-dn { color: #ff7a8a; }
+.nf-pct i { font-style: normal; font-size: 0.72em; margin-right: 3px; vertical-align: 1px; }
+.nf-as.fl-up { animation: nfFlUp 0.6s ease-out; }
+.nf-as.fl-dn { animation: nfFlDn 0.6s ease-out; }
+@keyframes nfFlUp { from { background: rgba(46, 229, 157, 0.14); } }
+@keyframes nfFlDn { from { background: rgba(255, 93, 108, 0.14); } }
+/* «Соода» + анын жанындагы көрүнүп турган эскертүү (кеңеш/сигнал эмес, тобокел, 18+, өнөктөштүк шилтеме) — тар экранда өз сабында, текст оролот */
+.nf-tr { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px 10px; min-width: 0; max-width: 100%; }
+.nf-tr small { min-width: 0; font-size: 0.68rem; line-height: 1.35; color: #e2b796; text-align: right; }
+.nf-trade { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; text-decoration: none; white-space: nowrap;
+  font: 700 0.76rem/1 var(--font-body); color: #d6e4ff; background: rgba(59, 123, 255, 0.16); border: 1px solid rgba(59, 123, 255, 0.5); transition: background 0.15s, border-color 0.15s; }
+.nf-trade:hover { background: rgba(59, 123, 255, 0.28); border-color: var(--bingx); color: #fff; }
+.nf-disc { display: block; margin-top: 6px; color: #e2b796; }
+
+/* Пост-барак: ПКда ортодо терезе, телефондо (≤ 560) ылдыйдан толук экран; тизмелерден тышта (body'нин түбүндө) */
+html.nps-open, html.nps-open body { overflow: hidden; }
+.nps { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 20px; }   /* шапка/панелдерден жогору, toast'тан (90) жана график терезесинен (120) төмөн */
+.nps[hidden] { display: none; }
+.nps-back { position: absolute; inset: 0; background: rgba(2, 5, 10, 0.74); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.nps-win { position: relative; width: min(760px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; overflow: hidden;
+  background: radial-gradient(70% 150px at 10% 0%, rgba(92, 232, 170, 0.11), transparent 70%), radial-gradient(60% 150px at 95% 0%, rgba(59, 123, 255, 0.13), transparent 70%), var(--bg-2);
+  border: 1px solid var(--line-2); border-radius: 24px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(92, 232, 170, 0.04);
+  animation: npsIn 0.2s cubic-bezier(.2, .7, .2, 1); }
+@keyframes npsIn { from { transform: translateY(14px) scale(0.985); opacity: 0; } to { transform: none; opacity: 1; } }
+.nps .btn-ghost { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.nps-top { position: relative; flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 20px; border-bottom: 1px solid var(--line); }
+.nps-meta { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.78rem; color: var(--dim); }
+.nps-x { flex: none; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.04); color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.nps-x:hover, .nps-x:focus-visible { border-color: var(--yellow); }
+.nps-body { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+.nps-body > * { flex: none; margin: 0; }
+.nps-h { font: 500 clamp(1.15rem, 2.6vw, 1.5rem)/1.32 var(--font-head); letter-spacing: -0.02em; color: #fff; overflow-wrap: anywhere; }
+.nps-also { font-size: 0.82rem; color: var(--dim); }
+.nps-also a { color: var(--muted); }
+.nps-ai { padding: 14px 16px 15px; border-radius: 18px; border: 1px solid transparent;
+  background: linear-gradient(160deg, rgba(92, 232, 170, 0.085), rgba(143, 125, 255, 0.05) 70%) padding-box, linear-gradient(var(--bg-2), var(--bg-2)) padding-box,
+    linear-gradient(120deg, rgba(92, 232, 170, 0.6), rgba(143, 125, 255, 0.45) 55%, rgba(59, 123, 255, 0.4)) border-box; }
+.nps-ai h3 { margin: 0 0 6px; font: 700 0.74rem/1.3 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mint); }
+.nps-ai p { margin: 0; font-size: 1rem; line-height: 1.6; color: #e3eaf5; }
+/* ПКда — бир катар (сыйбаса оролот); «Тийген активдер» эки эсе тез кеңейет: 3 чип % менен кыркылбай сыйсын */
+.nps-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.nps-tile { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.nps-k { font: 600 0.72rem/1.3 var(--font-body); color: var(--dim); letter-spacing: 0.02em; }
+.nps-v { font: 700 0.95rem/1.2 var(--font-body); color: var(--text); }
+.nps-v.nf-lvl, .nps-v.nf-tone { gap: 8px; }
+.nps-v .nf-dots i { width: 8px; height: 8px; }
+.nps-tile-as { flex: 2 1 200px; }
+.nps-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+.nps-trade { border-color: rgba(59, 123, 255, 0.35); background: linear-gradient(160deg, rgba(59, 123, 255, 0.11), rgba(59, 123, 255, 0.03)); }
+.nps-trade .btn { min-height: 38px; padding: 0 18px; }
+.nps-trade small { font-size: 0.72rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.nps-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.nps-share { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px dashed var(--line-2); }
+.nps-share[hidden] { display: none; }
+.nps-share svg { width: 16px; height: 16px; color: #2aa4e0; }
+.nps-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--risk-bg); border: 1px solid var(--risk-line); color: #f1d9c8; font-size: 0.8rem; line-height: 1.45; }
+.nps-note svg { width: 18px; height: 18px; flex: none; color: var(--risk); margin-top: 1px; }
+@media (max-width: 560px) {
+  .nps { padding: 0; place-items: end stretch; }
+  .nps-win { width: 100%; height: calc(100vh - 10px); height: calc(100dvh - 10px); max-height: none; border-radius: 20px 20px 0 0; border-bottom: 0; animation-name: npsUp; }
+  @keyframes npsUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .nps-top { padding: 16px 10px 10px 14px; }
+  .nps-top::before { content: ""; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--line-2); }
+  .nps-body { padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); gap: 12px; }
+  .nps-ai { padding: 12px 14px 13px; }
+  .nps-ai p { font-size: 0.95rem; }
+  /* 2 тилке; «Тийген активдер» — толук туурасы (чиптер плашкадан чыкпайт), калгандары эки-экиден (так болсо акыркысы — nps-wide, news.js) */
+  .nps-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
+  .nps-tile { padding: 11px 12px; }
+  .nps-tile-as, .nps-tile.nps-wide, .nps-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .nf-tr { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+  .nf-tr small { order: 2; flex: 1 1 100%; }   /* баскыч — оңдо, эскертүү — анын астында, толук туурасы */
+  .nps-trade .btn { width: 100%; }
+  .nps-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nps-acts .btn, .nps-share .btn { padding: 0 10px; white-space: normal; text-align: center; line-height: 1.2; }
+  .nps-share .btn { flex: 1 1 0; }
+}
+/* Сенсор: кичине чиптердин басуу аянты 44 px (көрүнүшү ошол бойдон), эки катарда бири-бирине кирбейт */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .nf-as, .nf-trade { position: relative; min-height: 34px; }
+  .nf-as::after, .nf-trade::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  .nf-ins, .nps-chips { row-gap: 10px; }
+  .nps-x { width: 44px; height: 44px; }
+  .nps-trade .btn { min-height: 44px; }
+}
+@media (pointer: coarse), (max-width: 767.98px), (prefers-reduced-motion: reduce) {
+  .nps-back { background: rgba(2, 5, 10, 0.86); }   /* айнек өчөт (08.12) — фон коюураак */
+}
+@media (prefers-reduced-motion: reduce) {
+  .nps-win, .nf-as.fl-up, .nf-as.fl-dn { animation: none; }
+}
+
 /* ---------- Соцтармактар: иконкалар + «Жазылыңыз» блогу ---------- */
 .social a svg { width: 18px; height: 18px; flex: none; }
 .social a.soc-youtube svg { color: #ff3b30; }

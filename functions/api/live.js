@@ -5,7 +5,8 @@
         {type:"alert_clear"}
         {type:"urgent", item:{ky, ru, url?}, push:true}                           — админ жазган шашылыш жаңылык
         {type:"tweet",  item:{url, handle, name, date, text, ky?, ru?, tg_url}, push:false} — АЛГАЧ Telegram-каналга чыккан твит
-        {type:"fresh",  items:[{id, kind:"main"|"ta"|"opinions", src, url, t, orig, ru?, ky?, desc_ru?, desc_ky?, cat?, tp?, imp?, …}]}
+        {type:"fresh",  items:[{id, kind:"main"|"ta"|"opinions", src, url, t, orig, ru?, ky?, desc_ru?, desc_ky?, cat?, tp?, imp?,
+                                as?:[актив id ≤3], ai?:{ky, ru, lvl:1..3, tone?:"up"|"flat"|"down"}, …}]}
                                                                                   — бот RSS'тен жаңы чыккан жаңылыктар/теханализ (ар 10 мүн), сайт news.json'дун үстүнө кошот
         {type:"delete", kind:"urgent"|"tweet", id}
         {type:"push", cursor}                                                     — билдирмелердин кийинки бөлүгү
@@ -26,6 +27,23 @@ function num(v) { const n = +v; return isFinite(n) ? Math.round(n * 100) / 100 :
 function rid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
 const KINDS = ["main", "ta", "opinions"], CATS = ["crypto", "fx", "stock"], TOPICS = ["move", "etf", "reg", "tech", "macro"];
+// Жаңылыктын активдери (tools/news_feed.py CARD_ASSETS менен бирдей) жана ИИ-карточканын тону
+const ASSET_IDS = ["btc", "eth", "sol", "xrp", "bnb", "doge", "ton", "ada", "link", "avax", "trx", "gold", "silver", "oil", "dxy",
+  "eurusd", "usdjpy", "gbpusd", "usdcny", "usdrub", "sp500", "nasdaq", "tsla", "nvda", "aapl", "msft", "amzn", "meta", "googl", "mstr", "coin"];
+const TONES = ["up", "flat", "down"], AI_MAX = 420;
+function assetIds(v) {
+  const out = [];
+  if (Array.isArray(v)) v.forEach((a) => { if (out.length < 3 && ASSET_IDS.indexOf(a) >= 0 && out.indexOf(a) < 0) out.push(a); });
+  return out;
+}
+function aiCard(a, ids) {      // {ky, ru, lvl, tone?} — бирөө бузук болсо карточка жок (ИИ-сводка жарым-жартылай көрсөтүлбөйт)
+  if (!a || typeof a !== "object") return null;
+  const ky = typeof a.ky === "string" ? a.ky.trim() : "", ru = typeof a.ru === "string" ? a.ru.trim() : "", lvl = a.lvl;
+  if (!ky || !ru || ky.length > AI_MAX || ru.length > AI_MAX || [1, 2, 3].indexOf(lvl) < 0) return null;
+  const o = { ky, ru, lvl };
+  if (ids.length && TONES.indexOf(a.tone) >= 0) o.tone = a.tone;     // тон — биринчи активке карата; актив жок болсо тон жок
+  return o;
+}
 function freshItem(x) {
   if (!x || typeof x !== "object") return null;
   const u = url(x.url), t = +x.t, id = str(x.id, 24);
@@ -39,6 +57,10 @@ function freshItem(x) {
   if (x.imp === "hot" || x.imp === "top") o.imp = x.imp;
   const img = url(x.img); if (img && /^https:\/\/s3\.tradingview\.com\//.test(img)) o.img = img;
   if (+x.n > 1) o.n = Math.min(20, Math.round(+x.n));
+  const ids = assetIds(x.as);
+  if (ids.length) o.as = ids;
+  const ai = aiCard(x.ai, ids);
+  if (ai) o.ai = ai;
   return o;
 }
 
