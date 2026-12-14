@@ -4,18 +4,21 @@
     python tools/news_feed.py --dry-run    # эч нерсе жазбайт, табылганын (активдери менен) көрсөтөт; ИИ-карточка түзүлбөйт
     python tools/news_feed.py --no-translate
     python tools/news_feed.py --no-cards   # ИИ-карточка жаңыдан түзүлбөйт (мурункулары кэштен калат)
-    python tools/news_feed.py --self-test  # тармаксыз жана ачкычсыз текшерүү (жасалма Claude-клиент менен)
+    python tools/news_feed.py --self-test  # тармаксыз жана ачкычсыз текшерүү (жасалма ИИ-клиент менен)
 
 Эрежелер (автордун талабы):
   - Ар бир жаңылык — чыныгы булактан (RSS), түп нускасына шилтеме менен. Эч нерсе ойлоп табылбайт.
-  - Кыргызча котормо: ANTHROPIC_API_KEY болсо, Claude аталышты которот (сандар так ошол бойдон калат —
+  - ИИ (котормо жана карточка): сайтта (main(), GitHub Actions) OPENAI_API_KEY болсо — OpenAI (OPENAI_MODEL, Responses API,
+    түз HTTP); ал жок, ANTHROPIC_API_KEY болсо — Claude (MODEL). Бот (tools/tg_news.py) бул файлды импорттойт жана
+    мурункудай Claude'ду гана колдонот (USE_OPENAI'ни main() гана күйгүзөт) — ботко OpenAI'дын чыгымы кошулбайт.
+  - Кыргызча котормо: ачкыч болсо, ИИ аталышты которот (сандар так ошол бойдон калат —
     текшерилет; дал келбесе котормо жарыяланбайт). Ачкыч жок болсо — түп нуска (орусча) «RU» белгиси менен.
   - «Пикирлер» — белгилүү инвесторлордун/атактуулардын сөзүн келтирген макалалар (аты + «заявил/считает…»).
   - «Техникалык анализ» — TradingView'дун расмий RSS'индеги идеялар жана FXStreet'тин талдоолору.
     Бул — авторлордун пикири, сигнал эмес.
   - Башкы лентанын «акылдуу» карточкасы (14.12.2026, BingX'тин жаңылык постунан жакшыраак):
       «as» — тиешелүү активдер (0–3, маанилүүсү биринчи): news_pics.ASSETS'тин регекстери менен, бекер, ачкычсыз;
-      «ai» — {ky, ru, lvl, tone}: Claude'дун жөнөкөй сөз менен кыскачасы («эмне болду» + «рынок үчүн эмнени билдирет»),
+      «ai» — {ky, ru, lvl, tone}: ИИнин жөнөкөй сөз менен кыскачасы («эмне болду» + «рынок үчүн эмнени билдирет»),
              таасир даражасы 1–3 жана биринчи активке карата тон (сигнал эмес). Сандар булакта болбосо — карточка жарыяланбайт.
       Булактын сыпаттамасы («_d», ≤700 белги) моделге гана берилет, news.json'го жазылбайт (автордук укук: биздин кыскача гана).
     Лимит: бир иштетүүдө NEWS_CARDS_RUN (демейки 30), айына NEWS_CARDS_MONTH (демейки 1500); эсеп — news.json «ai_usage».
@@ -27,8 +30,11 @@
     Булактын тексти — ишенимсиз маалымат: промптто ошондой белгиленет; кыскачада шилтеме, @аккаунт, «кепилдик/гарантия»,
       «сатып алыңыз/купите» сыяктуу сөздөр, булакта жок сан же жыл болсо — карточка жарыяланбайт.
     news.json бар, бирок окулбаса (бузук же объект эмес) — бул иштетүүдө жаңы карточка түзүлбөйт (эсеп/кэш жоголбосун).
-    Модель: NEWS_CARD_MODEL же MODEL. Баасы (Claude Opus 5.5: $4 / $20 1M токенге): 15тен пачка менен ≈ $0.007
-    бир карточкага → айына 1500 карточка ≈ $10–12. Чыныгы токендер «ai_usage.in/out»'та — ошондон текшериңиз.
+    Модель: OpenAI — NEWS_OPENAI_MODEL же OPENAI_MODEL; Claude — NEWS_CARD_MODEL же MODEL. Баасы (gpt-6.2-sol: $2 / $10 1M токенге,
+    ai_hub/config.py жана OpenAI'дын барагы боюнча): 15тен пачка менен ≈ $0.004 бир карточкага → айына 1500 карточка ≈ $5–8
+    (reasoning.effort "low"; «ойлонуу» токендери да чыгууга кирет). Котормо өзүнчө, бул лимитке кирбейт: ~70 жаңы аталыш/күн
+    (15.12.2026 өлчөнгөн) ≈ $3–6 айына.
+    Чыныгы токендер «ai_usage.in/out»'та — ошондон текшериңиз.
 Иштетүү: GitHub Actions (.github/workflows/daily-update.yml) ар 2 саатта.
 """
 import argparse
@@ -38,8 +44,10 @@ import html
 import json
 import os
 import re
+import socket
 import sys
 import time
+import urllib.error
 import urllib.request
 import zlib
 import xml.etree.ElementTree as ET
@@ -47,7 +55,10 @@ from email.utils import parsedate_to_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "site", "assets", "data", "news.json")
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-5"          # Claude: ANTHROPIC_API_KEY менен; бот (tools/tg_news.py) да ушуну колдонот
+OPENAI_MODEL = "gpt-6.2-sol"       # OpenAI: сайттын жаңылыктары OPENAI_API_KEY менен (15.12.2026, автордун тандоосу)
+OPENAI_URL = "https://api.openai.com/v1/responses"
+USE_OPENAI = False                 # main() OPENAI_API_KEY болсо күйгүзөт; импорттогон бот үчүн дайыма False (Claude гана)
 UA = "Mozilla/5.0 (compatible; AITRADING.KG news reader; +https://aitrading-kg.pages.dev)"
 MAX_AGE_H = 72          # мындан эски жаңылыктар көрсөтүлбөйт
 LIMITS = {"main": 60, "opinions": 24, "ta": 24}
@@ -462,14 +473,12 @@ def same_numbers(src, dst):
 
 
 def translate(batch):
-    import anthropic  # котормо жок режимде SDK керек эмес
-
-    client = anthropic.Anthropic()
+    client = ai_client()     # котормо жок режимде SDK/ачкыч керек эмес
     rows = [{"id": x["id"], "lang": x["lang"], "title": x["orig"], "desc": x.get("desc") or ""} for x in batch]
     prompt = ("Ар бир жазуу үчүн: ky — аталыштын кыргызча котормосу; ru — орусча (lang=ru болсо — түп нуска өзгөрүүсүз); "
               "desc_ky/desc_ru — desc'тин котормосу (desc бош болсо — бош сап).\n\n" + json.dumps(rows, ensure_ascii=False))
     resp = client.beta.messages.create(
-        model=MODEL,
+        model=getattr(client, "default_model", MODEL),
         max_tokens=32000,
         system=SYSTEM,
         messages=[{"role": "user", "content": prompt}],
@@ -479,12 +488,14 @@ def translate(batch):
     )
     if resp.stop_reason in ("refusal", "max_tokens"):
         raise RuntimeError("котормо токтоду: %s" % resp.stop_reason)
-    text = next(b.text for b in resp.content if b.type == "text")
+    text = resp_text(resp)
+    if not text:
+        raise RuntimeError("котормо: жооп бош")
     return {r["id"]: r for r in json.loads(text)["items"]}, resp
 
 
 def apply_translations(all_items, old, do_translate, log):
-    """Мурунку котормолорду колдонот; жаңыларын Claude менен которот (ачкыч болсо)."""
+    """Мурунку котормолорду колдонот; жаңыларын ИИ менен которот (ачкыч болсо)."""
     cache = {}
     for sec in ("main", "opinions", "ta"):
         for x in old.get(sec, []):
@@ -511,12 +522,131 @@ def apply_translations(all_items, old, do_translate, log):
     return translate_into(todo, log)
 
 
+def openai_key():
+    return (os.environ.get("OPENAI_API_KEY") or "").strip()
+
+
 def has_key():
+    """ИИ иштей алабы: сайтта (USE_OPENAI) — OPENAI_API_KEY; ботто — мурункудай ANTHROPIC_API_KEY гана."""
+    if USE_OPENAI:
+        return bool(openai_key())
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
+def ai_client():
+    """Котормо жана карточка үчүн клиент: USE_OPENAI — OpenAIClient, болбосо Anthropic SDK (бот жана эски абал)."""
+    if USE_OPENAI:
+        return OpenAIClient()
+    import anthropic  # OpenAI режиминде SDK керек эмес
+
+    return anthropic.Anthropic()
+
+
+def resp_text(resp):
+    """Жооптун тексти (Claude да, OpenAI да) же "" — бош жооп ката катары каралат (төлөнгөн, бирок карточка жок)."""
+    return next((b.text for b in (getattr(resp, "content", None) or []) if getattr(b, "type", "") == "text"), "") or ""
+
+
+class _O:
+    """Жооптун атрибуттары — Anthropic SDK'нын resp.stop_reason / content / usage формасында."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def oa_resp(d):
+    """OpenAI Responses API'нин жообу → _O(stop_reason, content=[_O(type="text", text)], usage=_O(input_tokens, output_tokens)).
+    Баш тартуу же content_filter → "refusal"; бүтпөй калган жооп (max_output_tokens ж.б.) → "max_tokens" — экөө тең алынбайт."""
+    d = d if isinstance(d, dict) else {}
+    parts, refused = [], False
+    for o in d.get("output") or []:
+        if isinstance(o, dict) and o.get("type") == "message":
+            for c in o.get("content") or []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "output_text":
+                    parts.append(str(c.get("text") or ""))
+                elif c.get("type") == "refusal":
+                    refused = True
+    why = (d.get("incomplete_details") or {}).get("reason") if isinstance(d.get("incomplete_details"), dict) else None
+    if refused or why == "content_filter":
+        stop = "refusal"
+    elif d.get("status") not in (None, "completed"):
+        stop = "max_tokens"
+    else:
+        stop = "end_turn"
+    u = d.get("usage") if isinstance(d.get("usage"), dict) else {}
+    return _O(stop_reason=stop, content=[_O(type="text", text="".join(parts))] if parts else [],
+              usage=_O(input_tokens=int(u.get("input_tokens") or 0), output_tokens=int(u.get("output_tokens") or 0)))
+
+
+def oa_err(text):
+    """Катанын тексти логго: ачкычтын бөлүгү (sk-…) калбасын, кыска."""
+    return re.sub(r"sk-[A-Za-z0-9_*.\-]+", "sk-…", text or "")[:200]
+
+
+class OpenAIClient:
+    """OpenAI Responses API (түз HTTP, SDK керек эмес) Anthropic'тин client.beta.messages.create(...) формасында —
+    translate() жана card_request() өзгөрбөйт. output_config.format (json_schema) → text.format (strict);
+    output_config.effort → reasoning.effort ("low": «ойлонуу» токендери аз — арзаныраак, max_output_tokens'ке батат;
+    NEWS_OPENAI_EFFORT менен алмаштырылат, "default" — талаа жиберилбейт, ойлонбогон моделдер үчүн).
+    betas/fallbacks — Claude'га гана. Ачкыч OPENAI_API_KEY'ден; логго чыкпайт."""
+    default_model = OPENAI_MODEL
+
+    def __init__(self, key=None, timeout=300):
+        self.key = (key or openai_key()).strip()
+        self.timeout = timeout
+        # ар бир провайдердин өз өзгөрмөсү: NEWS_OPENAI_MODEL (OpenAI), NEWS_CARD_MODEL (Claude) — Claude'дун аты OpenAI'га кетпейт
+        self.default_model = (os.environ.get("NEWS_OPENAI_MODEL") or "").strip() or OPENAI_MODEL
+        self.beta = self.messages = self
+
+    def create(self, model, max_tokens, system, messages, output_config=None, **_claude_only):
+        body = {"model": model, "instructions": system, "store": False, "max_output_tokens": int(max_tokens),
+                "input": [{"role": m["role"], "content": m["content"]} for m in messages]}
+        fmt = (output_config or {}).get("format") or {}
+        if fmt.get("type") == "json_schema":
+            body["text"] = {"format": {"type": "json_schema", "name": "result", "schema": fmt["schema"], "strict": True}}
+        eff = ((os.environ.get("NEWS_OPENAI_EFFORT") or "").strip().lower() or str((output_config or {}).get("effort") or "")).strip()
+        if eff and eff != "default":
+            body["reasoning"] = {"effort": "low" if eff == "none" else eff}     # gpt-6.2-sol "none"ду кабыл албайт
+        return oa_resp(self.post(body))
+
+    def post(self, body):
+        if not self.key:
+            raise RuntimeError("OPENAI_API_KEY жок")
+        if not re.fullmatch(r"[\x21-\x7e]+", self.key):     # ичинде боштук/жаңы сап — http.client катасы ачкычты логго чыгармак
+            raise RuntimeError("OPENAI_API_KEY: туура эмес белгилер (боштук же жаңы сап) — ачкычты кайра көчүрүңүз")
+        req = urllib.request.Request(OPENAI_URL, data=json.dumps(body).encode("utf-8"),
+                                     headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
+        # Кайра аракет — суроо аткарылбаганы белгилүү болгондо гана (акча эки жолу кетпесин): 429 (лимит, суроо кабыл
+        # алынган жок) же туташуу болгон жок (DNS, connection refused). 5xx, үзүлгөн туташуу, таймаут — кайталанбайт:
+        # суроо аткарылып, төлөнгөн болушу мүмкүн; калгандары кийинки иштетүүдө (2 сааттан кийин).
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < 2:
+                    time.sleep(8 * (attempt + 1))
+                    continue
+                raise RuntimeError("OpenAI %s: %s" % (e.code, self.scrub(e.read().decode("utf-8", "replace")))) from None
+            except urllib.error.URLError as e:
+                if isinstance(e.reason, (socket.gaierror, ConnectionRefusedError)) and attempt < 2:
+                    time.sleep(8 * (attempt + 1))
+                    continue
+                raise RuntimeError("OpenAI'га туташпады: %s" % self.scrub(str(e.reason))) from None
+            except Exception as e:  # noqa: BLE001 — күтүлбөгөн ката (таймаут, үзүлгөн туташуу, бузук JSON): тексти логго кирбейт
+                raise RuntimeError("OpenAI: %s" % type(e).__name__) from None
+
+    def scrub(self, text):
+        """Катанын тексти логго: ачкыч өзү да, sk-… үлгүсү да калбайт."""
+        if self.key:
+            text = (text or "").replace(self.key, "[ачкыч]")
+        return oa_err(text)
+
+
 def translate_into(todo, log=print):
-    """Claude менен которуп, x[ky/ru/desc_*] талааларын толтурат (сандар текшерилет). Которулгандардын саны."""
+    """ИИ менен которуп, x[ky/ru/desc_*] талааларын толтурат (сандар текшерилет). Которулгандардын саны."""
     for x in todo:
         if x.get("lang") == "ru":
             x.setdefault("ru", x["orig"])
@@ -549,9 +679,10 @@ def translate_into(todo, log=print):
     return done
 
 
-# ---------- ИИ-карточка (Claude): кыскача + таасир + активдер + тон ----------
-# Баасы: Claude Opus 5.5 — $4 / $20 1M токенге (кирүү/чыгуу). 15 жаңылыктан пачка: ~6K кирүү + ~4–5K чыгуу ≈ $0.10
-# → ≈ $0.007 бир карточкага; айына 1500 (NEWS_CARDS_MONTH) ≈ $10–12. Кэш (id + orig) бир жаңылыкты кайра төлөтпөйт.
+# ---------- ИИ-карточка (OpenAI же Claude): кыскача + таасир + активдер + тон ----------
+# Баасы: gpt-6.2-sol — $2 / $10 1M токенге (кирүү/чыгуу). 15 жаңылыктан пачка: ~6K кирүү + ~4–5K чыгуу ≈ $0.06
+# → ≈ $0.004 бир карточкага; айына 1500 (NEWS_CARDS_MONTH) ≈ $5–8. (Claude Opus 5.5 менен ≈ $10–12.)
+# Кэш (id + orig) бир жаңылыкты кайра төлөтпөйт.
 CARD_BATCH = 15
 CARD_MAX = 420                 # кыскачанын узундугу (белги), ky жана ru ар бири
 CARD_TONES = ("up", "flat", "down")
@@ -706,10 +837,15 @@ def is_prio(x):
     return x.get("imp") in ("hot", "top") or (x.get("n") or 1) >= 2
 
 
-def card_client():
-    import anthropic  # ачкычсыз/карточкасыз режимде SDK керек эмес
+def card_model(client):
+    """Карточканын модели: OpenAI — NEWS_OPENAI_MODEL же OPENAI_MODEL; Claude — NEWS_CARD_MODEL же MODEL."""
+    if isinstance(client, OpenAIClient):
+        return client.default_model
+    return (os.environ.get("NEWS_CARD_MODEL") or "").strip() or MODEL
 
-    return anthropic.Anthropic()
+
+def card_client():
+    return ai_client()       # ачкычсыз/карточкасыз режимде чакырылбайт
 
 
 def card_request(client, batch, model, notes=None):
@@ -741,7 +877,9 @@ def card_request(client, batch, model, notes=None):
 def card_parse(resp):
     if resp.stop_reason in ("refusal", "max_tokens"):
         raise RuntimeError("карточка токтоду: %s" % resp.stop_reason)
-    text = next(b.text for b in resp.content if b.type == "text")
+    text = resp_text(resp)
+    if not text:
+        raise RuntimeError("карточка: жооп бош")
     return {r["id"]: r for r in json.loads(text)["items"] if isinstance(r, dict) and r.get("id")}
 
 
@@ -881,7 +1019,7 @@ def cached_card(x, cache):
 
 def cards_into(items, old, usage, log=print, client=None, generate=True, state=None, now=None):
     """Башкы лентанын жаңылыктарына «ai» карточкасын кошот: алгач кэш (news_ai_cache.json + мурунку news.json, id + orig,
-    же окуянын башка нускасынын id'си), анан жаңылары Claude менен (ачкыч болсо; лимиттер NEWS_CARDS_RUN / NEWS_CARDS_MONTH,
+    же окуянын башка нускасынын id'си), анан жаңылары ИИ менен (ачкыч болсо; лимиттер NEWS_CARDS_RUN / NEWS_CARDS_MONTH,
     күндүк үлүш — card_budget). Четке кагылган же жоопто жок жаңылык эсептелет: CARD_TRIES жолудан ашык суралбайт.
     usage жана state ({cache, tried} — кийинки иштетүү үчүн) ордунда жаңырат. Жаңы түзүлгөн карточкалардын санын кайтарат."""
     now = time.time() if now is None else now
@@ -947,7 +1085,7 @@ def cards_into(items, old, usage, log=print, client=None, generate=True, state=N
             log("ИИ-карточка: ачкыч жок — %d жаңылык кыскачасыз калат." % len(queue))
             return finish(0)
         client = card_client()
-    model = (os.environ.get("NEWS_CARD_MODEL") or "").strip() or MODEL
+    model = card_model(client)
     done = 0
     for i in range(0, len(todo), CARD_BATCH):
         batch = todo[i:i + CARD_BATCH]
@@ -958,7 +1096,8 @@ def cards_into(items, old, usage, log=print, client=None, generate=True, state=N
                 notes[x["id"]] = re.sub(r"\s*[(«].*$", "", p["r"])      # себеп гана (моделдин сөзү кайра берилбейт)
         try:
             resp = card_request(client, batch, model, notes)
-        except Exception as e:  # noqa: BLE001 — API катасы (төлөнгөн жок): калгандары карточкасыз, кийинки иштетүүдө кайра
+        except Exception as e:  # noqa: BLE001 — API катасы (адатта төлөнбөйт; жооп жок — токендер белгисиз, эсепке кирбейт):
+            # калгандары карточкасыз, кийинки иштетүүдө кайра. Ката болсо иштетүү токтойт — эсепсиз чыгым ≤ 1 пачка/иштетүү.
             log("ИИ-карточка катасы: %s" % e)
             break
         u = getattr(resp, "usage", None)
@@ -1128,10 +1267,12 @@ def self_test():
     def U(cards=0):
         return {"month": time.strftime("%Y-%m", time.gmtime()), "cards": cards, "in": 0, "out": 0}
 
-    env_keys = ("NEWS_CARDS_RUN", "NEWS_CARDS_MONTH", "NEWS_CARD_MODEL")
+    env_keys = ("NEWS_CARDS_RUN", "NEWS_CARDS_MONTH", "NEWS_CARD_MODEL", "NEWS_OPENAI_MODEL", "NEWS_OPENAI_EFFORT", "OPENAI_API_KEY",
+                "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
     saved_env = {k: os.environ.get(k) for k in env_keys}
     g = globals()
-    saved_g = {k: g[k] for k in ("collect", "OUT", "has_key", "card_client")}
+    saved_g = {k: g[k] for k in ("collect", "OUT", "has_key", "card_client", "USE_OPENAI")}
+    saved_urlopen = urllib.request.urlopen
     tmp = tempfile.mkdtemp(prefix="news_selftest_")
     try:
         for k in env_keys:
@@ -1511,7 +1652,192 @@ def self_test():
         g["card_client"] = lambda: fake
         build(do_translate=False, log=logs.append)
         check(sorted(fake.ids()) == ["bm1", "bm2", "bm3"], "файлдар жок (биринчи иштетүү) → карточкалар түзүлөт")
+
+        print("7) OpenAI (жасалма urlopen — тармак жана чыныгы ачкыч жок)")
+        import io
+
+        class Net:
+            """urllib.request.urlopen'дун ордуна: суроолорду жазат, даяр жоопторду (dict же HTTP коду) кезеги менен берет."""
+            def __init__(self, *answers):
+                self.reqs, self.answers = [], list(answers)
+
+            def __call__(self, req, timeout=None):
+                self.reqs.append(req)
+                a = self.answers.pop(0)
+                if isinstance(a, tuple):            # (HTTP коду, катанын тексти)
+                    raise urllib.error.HTTPError(req.full_url, a[0], "err", None, io.BytesIO(a[1].encode("utf-8")))
+                if isinstance(a, int):
+                    raise urllib.error.HTTPError(req.full_url, a, "err", None,
+                                                 io.BytesIO(b'{"error":{"message":"Incorrect API key provided: sk-proj-SECRETabcd"}}'))
+                return Resp(a)
+
+        class Resp:
+            def __init__(self, d):
+                self.d = d
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps(self.d, ensure_ascii=False).encode("utf-8")
+
+        def okr(items, status="completed", **extra):
+            d = {"status": status, "usage": {"input_tokens": 1200, "output_tokens": 800},
+                 "output": [{"type": "reasoning", "summary": []},
+                            {"type": "message", "content": [{"type": "output_text", "text": json.dumps({"items": items}, ensure_ascii=False)}]}]}
+            d.update(extra)
+            return d
+
+        def net(*answers):
+            n = Net(*answers)
+            urllib.request.urlopen = n
+            return n
+
+        os.environ["OPENAI_API_KEY"] = "sk-test-local"
+        g["has_key"], g["card_client"] = saved_g["has_key"], saved_g["card_client"]     # 6-бөлүмдүн жасалмалары алынат
+        g["USE_OPENAI"] = False
+        check(not has_key(), "ботто (USE_OPENAI=False): OPENAI_API_KEY бар, ANTHROPIC жок → has_key() False (бот өзгөрбөйт)")
+        g["USE_OPENAI"] = True
+        check(has_key() and isinstance(card_client(), OpenAIClient) and card_client().default_model == OPENAI_MODEL,
+              "сайтта (USE_OPENAI=True): has_key() True, card_client() — OpenAIClient, %s" % OPENAI_MODEL)
+        n = net(okr([{"id": "oa1", "sum_ky": "Биткоин 90 000 $ чейин кымбаттады.", "sum_ru": "Биткоин подорожал до 90 000 $.",
+                      "lvl": 2, "assets": ["btc"], "tone": "up"}]))
+        lst, usage = [item("oa1", "Биткоин подорожал до $90 000")], U()
+        done = cards_into(lst, {}, usage, logs.append, now=T_LATE)
+        body = json.loads(n.reqs[0].data.decode("utf-8")) if n.reqs else {}
+        fmt = (body.get("text") or {}).get("format") or {}
+        check(done == 1 and lst[0].get("ai", {}).get("ky", "").startswith("Биткоин") and usage["in"] == 1200 and usage["out"] == 800,
+              "cards_into → OpenAI: карточка алынды, токендер эсептелди (%s)" % usage)
+        check(n.reqs and n.reqs[0].full_url == OPENAI_URL and n.reqs[0].get_header("Authorization") == "Bearer sk-test-local",
+              "POST %s, Authorization: Bearer <ачкыч>" % OPENAI_URL)
+        check(body.get("model") == OPENAI_MODEL and body.get("store") is False and body.get("max_output_tokens") == 16000
+              and body.get("instructions") == CARD_SYSTEM and fmt.get("type") == "json_schema" and fmt.get("strict") is True
+              and fmt.get("schema") == CARD_SCHEMA and not {"betas", "fallbacks", "output_config", "system"} & set(body)
+              and body.get("reasoning") == {"effort": "low"},
+              "суроо: model=%s, store=false, max_output_tokens, json_schema strict, reasoning.effort=low; Claude'дун параметрлери жок"
+              % body.get("model"))
+        for val, want in (("default", None), ("medium", {"effort": "medium"}), ("none", {"effort": "low"})):
+            os.environ["NEWS_OPENAI_EFFORT"] = val
+            n = net(okr([]))
+            OpenAIClient(key="sk-test-local").beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}],
+                                                                   output_config={"effort": "low"})
+            check(json.loads(n.reqs[0].data.decode("utf-8")).get("reasoning") == want, "NEWS_OPENAI_EFFORT=%s → reasoning %s" % (val, want))
+        os.environ.pop("NEWS_OPENAI_EFFORT")
+        os.environ["NEWS_CARD_MODEL"] = "claude-test-model"
+        n = net(okr([]))
+        cards_into([item("oa2", "Жаңылык")], {}, U(), logs.append, now=T_LATE)
+        check(n.reqs and json.loads(n.reqs[0].data.decode("utf-8")).get("model") == OPENAI_MODEL,
+              "NEWS_CARD_MODEL (Claude'дуку) OpenAI'га кетпейт")
+        os.environ["NEWS_OPENAI_MODEL"] = "gpt-test-model"
+        n = net(okr([]))
+        cards_into([item("oa2b", "Жаңылык")], {}, U(), logs.append, now=T_LATE)
+        check(n.reqs and json.loads(n.reqs[0].data.decode("utf-8")).get("model") == "gpt-test-model", "NEWS_OPENAI_MODEL иштейт")
+        os.environ.pop("NEWS_CARD_MODEL")
+        os.environ.pop("NEWS_OPENAI_MODEL")
+        n = net({"status": "completed", "usage": {"input_tokens": 5, "output_tokens": 7}, "output": [{"type": "reasoning", "summary": []}]})
+        lst, usage = [item("oa4", "Бош жооп")], U()
+        logs[:] = []
+        cards_into(lst, {}, usage, logs.append, now=T_LATE)
+        check("ai" not in lst[0] and usage["cards"] == 1 and usage["out"] == 7 and any("жооп бош" in m for m in logs),
+              "completed, бирок текст жок → «жооп бош», карточка жок, токендер эсептелет")
+        c = OpenAIClient(key="sk-test-local")
+        for label, d, want in (("баш тартуу", {"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}, "refusal"),
+                               ("max_output_tokens", {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"},
+                                                      "output": [{"type": "message", "content": [{"type": "output_text", "text": "{\"items\": ["}]}]}, "max_tokens"),
+                               ("content_filter", {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}, "output": []}, "refusal")):
+            net(d)
+            r = c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            try:
+                card_parse(r)
+                got = "parse ok"
+            except Exception as e:  # noqa: BLE001
+                got = str(e)
+            check(r.stop_reason == want and "токтоду" in got, "%s → %s, карточка алынбайт" % (label, r.stop_reason))
+        n = net(401)
+        try:
+            c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            msg = ""
+        except RuntimeError as e:
+            msg = str(e)
+        check(msg.startswith("OpenAI 401") and "SECRETabcd" not in msg and "sk-…" in msg and len(n.reqs) == 1,
+              "401 → ката, ачкычтын бөлүгү логго чыкпайт, кайталанбайт (%s)" % msg[:60])
+        saved_sleep = time.sleep
+        time.sleep = lambda s: None
+        try:
+            n = net(503)
+            try:
+                c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            except RuntimeError:
+                pass
+            check(len(n.reqs) == 1, "503 → кайталанбайт (суроо аткарылган болушу мүмкүн — эки жолу төлөнбөсүн)")
+            n = net(429, okr([]))
+            r = c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            check(len(n.reqs) == 2 and r.stop_reason == "end_turn", "429 → бир кайталоо, анан жооп")
+            calls = []
+
+            def refused(req, timeout=None):
+                calls.append(1)
+                raise urllib.error.URLError(ConnectionRefusedError("refused"))
+            urllib.request.urlopen = refused
+            try:
+                c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            except RuntimeError as e:
+                msg = str(e)
+            check(len(calls) == 3 and msg.startswith("OpenAI'га туташпады"), "туташуу жок → 3 аракет, анан ката")
+            calls[:] = []
+
+            def reset(req, timeout=None):
+                calls.append(1)
+                raise urllib.error.URLError(ConnectionResetError("reset"))
+            urllib.request.urlopen = reset
+            try:
+                c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            except RuntimeError:
+                pass
+            check(len(calls) == 1, "туташуу үзүлдү (суроо жетиши мүмкүн) → кайталанбайт")
+        finally:
+            time.sleep = saved_sleep
+        k = OpenAIClient(key="plainkey-without-prefix-123")
+        net((400, '{"error":{"message":"bad key plainkey-without-prefix-123"}}'))
+        msg = ""
+        try:
+            k.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "plainkey-without-prefix-123"}])
+        except RuntimeError as e:
+            msg = str(e)
+        check(msg.startswith("OpenAI 400") and "plainkey-without-prefix-123" not in msg and "[ачкыч]" in msg,
+              "катада ачкычтын өзү да жок (sk- үлгүсүз ачкыч): %s" % msg[:60])
+        urllib.request.urlopen = saved_urlopen       # чыныгы urlopen: http.client'тин катасы (тармакка чейин) текшерилет
+        for bad in ("sk-proj-AAAABBBB\nCCCCDDDD", "sk-proj-AAAABBBB\rCCCCDDDD", "sk-proj-AAAA BBBB"):
+            msg = ""
+            try:
+                OpenAIClient(key=bad).beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+            except RuntimeError as e:
+                msg = str(e)
+            check(msg.startswith("OPENAI_API_KEY: туура эмес") and "AAAA" not in msg and "CCCC" not in msg,
+                  "ачкычта жаңы сап/боштук %r → тармакка чыкпай ката, ачкыч логдо жок" % bad[8:12])
+
+        def boom(req, timeout=None):
+            raise ValueError("Invalid header value b'Bearer sk-test-local'")
+        urllib.request.urlopen = boom
+        msg = ""
+        try:
+            c.beta.messages.create(model="m", max_tokens=10, system="s", messages=[{"role": "user", "content": "x"}])
+        except RuntimeError as e:
+            msg = str(e)
+        check(msg == "OpenAI: ValueError", "күтүлбөгөн ката → түрү гана, тексти (ачкыч) логго кирбейт")
+        n = net(okr([{"id": "oa3", "ky": "Биткоин кымбаттады", "ru": "Биткоин подорожал", "desc_ky": "", "desc_ru": ""}]))
+        tr = [{"id": "oa3", "lang": "ru", "orig": "Биткоин подорожал"}]
+        check(translate_into(tr, logs.append) == 1 and tr[0].get("ky") == "Биткоин кымбаттады"
+              and json.loads(n.reqs[0].data.decode("utf-8")).get("model") == OPENAI_MODEL
+              and (json.loads(n.reqs[0].data.decode("utf-8")).get("text") or {}).get("format", {}).get("schema") == SCHEMA,
+              "котормо да OpenAI менен (SCHEMA, %s)" % OPENAI_MODEL)
+        os.environ.pop("OPENAI_API_KEY")
+        check(not has_key(), "USE_OPENAI=True, бирок ачкыч жок → has_key() False (тынч өткөрүлөт)")
     finally:
+        urllib.request.urlopen = saved_urlopen
         g.update(saved_g)
         for k, v in saved_env.items():
             if v is None:
@@ -1541,9 +1867,13 @@ def main():
         pass
     if args.self_test:
         return self_test()
-    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    global USE_OPENAI
+    USE_OPENAI = bool(openai_key())       # сайтта OpenAI биринчи; ал жок болсо — Claude (ANTHROPIC_API_KEY)
+    key = has_key()
+    print("ИИ: %s" % (("OpenAI · " + ((os.environ.get("NEWS_OPENAI_MODEL") or "").strip() or OPENAI_MODEL)) if USE_OPENAI
+                      else ("Claude · " + MODEL) if key else "ачкыч жок — котормо/карточка жок"))
     # dry-run'да карточка түзүлбөйт: news.json жазылбайт → «ai_usage» эсеби сакталбай, акча бекер кетмек
-    data = build(do_translate=has_key and not args.no_translate, do_cards=not (args.no_cards or args.dry_run))
+    data = build(do_translate=key and not args.no_translate, do_cards=not (args.no_cards or args.dry_run))
     state = data.pop("_state", None)
     ky = sum(1 for s in ("main", "opinions", "ta") for x in data[s] if x.get("ky"))
     tot = sum(len(data[s]) for s in ("main", "opinions", "ta"))

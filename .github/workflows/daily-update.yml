@@ -1,6 +1,8 @@
 # Күн сайын маалыматты жаңыртуу / Ежедневное обновление данных
 # 1) BingX'теги активдердин тизмеси жана көлөмдөр (tools/update_bingx.py)
-# 2) ИИ-обзор (tools/ai_posts.py) — репозиторийдин Settings → Secrets → Actions'ка ANTHROPIC_API_KEY кошулса гана
+# 2) Жаңылыктар (tools/news_feed.py): кыргызча котормо + ИИ-карточкалар — Settings → Secrets → Actions'ка OPENAI_API_KEY
+#    кошулса (OpenAI, биринчи тандоо) же ANTHROPIC_API_KEY кошулса (Claude). Экөө тең жок болсо — котормосуз/карточкасыз.
+# 3) ИИ-обзор (tools/ai_posts.py) жана календардын котормосу — ANTHROPIC_API_KEY кошулса гана
 # Өзгөрүү болсо коммит кылат → Netlify / Cloudflare Pages / GitHub Pages сайтты өзү жаңыртат.
 name: Daily data update
 
@@ -35,9 +37,10 @@ jobs:
       - name: BingX маалыматы
         run: python tools/update_bingx.py
 
-      - name: Жаңылыктар (RSS → news.json; кыргызча котормо — ANTHROPIC_API_KEY болсо гана)
+      - name: Жаңылыктар (RSS → news.json; котормо жана ИИ-карточка — OPENAI_API_KEY же ANTHROPIC_API_KEY болсо)
         continue-on-error: true   # булактар иштебей калса да маалыматтын калганы сакталат
         env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python tools/news_feed.py
 
