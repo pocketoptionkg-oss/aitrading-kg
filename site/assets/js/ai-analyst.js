@@ -9,6 +9,13 @@
   var T = function (k) { return AT.t(k); };
   var POP = ["BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "TON", "ADA", "AVAX", "LINK", "SUI", "NEAR", "TAO", "FET", "PEPE", "PAXG"];
   var TFS = [["15m", "aia.tf15m"], ["1h", "aia.tf1h"], ["4h", "aia.tf4h"], ["1d", "aia.tf1d"]];
+  /** Шамдын узундугу (сек) — маалыматтын өзүнөн (акыркы эки аралыктын кичинеси). */
+  function barSecOf(c) {
+    var n = c ? c.length : 0;
+    if (n < 3) return 3600;
+    var a = Math.min(c[n - 1].time - c[n - 2].time, c[n - 2].time - c[n - 3].time);
+    return a > 0 ? a : 3600;
+  }
   var AGENTS = [["trend", "aia.c_trend", "yellow"], ["rsi", "RSI", "pink"], ["macd", "MACD", "blue"], ["bb", "aia.c_bb", "pink"],
     ["levels", "aia.c_levels", "mint"], ["vol", "aia.c_vol", "blue"], ["ml", "aia.c_ml", "yellow"], ["signal", "aia.c_signal", "mint"]];
 
@@ -162,15 +169,37 @@
     // 08.12: анализатор экрандан чыкканда анын ичиндеги CSS-анимациялар (сканер, спиннер) токтойт
     if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { r.classList.toggle("aia-off", !e[0].isIntersecting); }).observe(r);
 
-    /* График */
+    /* График. Убакыт — Бишкек боюнча (UTC+6, жайкы убакыт жок), карточкадагы убакыт менен бирдей.
+       Китепкана убакытты UTC катары көрсөтөт, ошондуктан графикке берилген убакыт +6 саатка жылдырылат (this.toff, ct()).
+       Чыныгы убакыт this.cs ичинде өзгөрүүсүз калат. Күндүк шамдар жылдырылбайт — сессиянын датасы. */
+    var p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    var asDate = function (t) {
+      if (typeof t !== "number") return t && t.year ? new Date(Date.UTC(t.year, t.month - 1, t.day)) : null;
+      return new Date(t * 1000);
+    };
+    var bkTime = function (t) {
+      var d = asDate(t);
+      if (!d) return "";
+      var s = p2(d.getUTCDate()) + "." + p2(d.getUTCMonth() + 1) + "." + String(d.getUTCFullYear()).slice(2);
+      return self.toff ? s + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) : s;
+    };
+    var bkTick = function (t, type) {
+      var d = asDate(t);
+      if (!d) return null;
+      if (type === 0) return String(d.getUTCFullYear());
+      if (type === 1) return p2(d.getUTCMonth() + 1) + "." + d.getUTCFullYear();
+      if (type === 2) return p2(d.getUTCDate()) + "." + p2(d.getUTCMonth() + 1);
+      return p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes());
+    };
+    this.toff = 0;
     var opts = {
       autoSize: true,
       layout: { background: { type: "solid", color: "transparent" }, textColor: "#9aa6b8", fontFamily: "Inter, Segoe UI, sans-serif", attributionLogo: true },
       grid: { vertLines: { color: "rgba(255,255,255,0.035)" }, horzLines: { color: "rgba(255,255,255,0.035)" } },
       rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
-      timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true, secondsVisible: false, rightOffset: 4, tickMarkFormatter: bkTick },
       crosshair: { mode: 0 },
-      localization: { locale: "ru-RU" }
+      localization: { locale: "ru-RU", timeFormatter: bkTime }
     };
     this.chart = LWC.createChart(this.el.chart, opts);
     this.candle = this.chart.addCandlestickSeries({ upColor: "#5ce8aa", downColor: "#ff6b6b", wickUpColor: "#5ce8aa", wickDownColor: "#ff6b6b", borderVisible: false });
@@ -505,6 +534,9 @@
     if (!this.res) return;
     if (this.data && this.data.source === "live") this.renderSignal(true); else this.renderResult();
     this.fillAgents();
+    if (this.extra.levels) { this.hide("levels"); this.show("levels"); }   // графиктеги «колдоо/каршылык» жазуулары жаңы тилде
+    var done = this._said;
+    if (done && !this.el.say.hidden) { this.say(T(done)); this._said = done; }   // паук көбүгү да
   };
 
   /* ---------- Сүйлөм көбүгү (паукка жабышып жүрөт) ---------- */
@@ -512,6 +544,7 @@
     var b = this.el.say;
     b.hidden = !txt;
     b.textContent = txt || "";
+    this._said = null;
     b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
     this._sayKey = null;
     if (txt && this.spider) this.placeSay(this.spider.pos.x, this.spider.pos.y);
@@ -653,7 +686,7 @@
     return { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height };
   };
   Analyst.prototype.pt = function (time, price, series, chart, el) {
-    var x = (chart || this.chart).timeScale().timeToCoordinate(time), y = (series || this.candle).priceToCoordinate(price);
+    var x = (chart || this.chart).timeScale().timeToCoordinate(time + this.toff), y = (series || this.candle).priceToCoordinate(price);
     if (x == null || y == null) return null;
     var b = this.box(el || this.el.chart);
     return { x: b.x + x, y: b.y + y };
@@ -665,29 +698,29 @@
 
   /* ---------- Индикаторлорду тартуу ---------- */
   Analyst.prototype.line = function (vals, color, width, style) {
-    var cs = this.cs, s = this.chart.addLineSeries({ color: color, lineWidth: width || 2, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    s.setData(vals.map(function (v, i) { return v == null ? null : { time: cs[i].time, value: v }; }).filter(Boolean));
+    var cs = this.cs, off = this.toff, s = this.chart.addLineSeries({ color: color, lineWidth: width || 2, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    s.setData(vals.map(function (v, i) { return v == null ? null : { time: cs[i].time + off, value: v }; }).filter(Boolean));
     return s;
   };
   Analyst.prototype.showSub = function (kind) {
-    var self = this, cs = this.cs, R = this.res.series;
+    var self = this, cs = this.cs, off = this.toff, R = this.res.series;
     this.subSeries.forEach(function (s) { self.subChart.removeSeries(s); });
     this.subSeries = [];
     this.el.sub.hidden = false;
     if (kind === "rsi") {
       var s = this.subChart.addLineSeries({ color: "#ff5caa", lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
-      s.setData(R.rsi.map(function (v, i) { return v == null ? null : { time: cs[i].time, value: v }; }).filter(Boolean));
+      s.setData(R.rsi.map(function (v, i) { return v == null ? null : { time: cs[i].time + off, value: v }; }).filter(Boolean));
       s.createPriceLine({ price: 70, color: "rgba(255,107,107,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
       s.createPriceLine({ price: 30, color: "rgba(92,232,170,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
       this.subSeries.push(s);
     } else {
       var M = R.macd;
       var h = this.subChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
-      h.setData(M.hist.map(function (v, i) { return v == null ? null : { time: cs[i].time, value: v, color: v >= 0 ? "rgba(92,232,170,.6)" : "rgba(255,107,107,.6)" }; }).filter(Boolean));
+      h.setData(M.hist.map(function (v, i) { return v == null ? null : { time: cs[i].time + off, value: v, color: v >= 0 ? "rgba(92,232,170,.6)" : "rgba(255,107,107,.6)" }; }).filter(Boolean));
       var l1 = this.subChart.addLineSeries({ color: "#6ea0ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
-      l1.setData(M.line.map(function (v, i) { return v == null ? null : { time: cs[i].time, value: v }; }).filter(Boolean));
+      l1.setData(M.line.map(function (v, i) { return v == null ? null : { time: cs[i].time + off, value: v }; }).filter(Boolean));
       var l2 = this.subChart.addLineSeries({ color: "#ffcc15", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
-      l2.setData(M.signal.map(function (v, i) { return v == null ? null : { time: cs[i].time, value: v }; }).filter(Boolean));
+      l2.setData(M.signal.map(function (v, i) { return v == null ? null : { time: cs[i].time + off, value: v }; }).filter(Boolean));
       this.subSeries.push(h, l1, l2);
     }
     this.subChart.timeScale().setVisibleLogicalRange(this.chart.timeScale().getVisibleLogicalRange());
@@ -712,7 +745,8 @@
     if (k === "vol") {
       var v = this.chart.addHistogramSeries({ priceScaleId: "vol", priceLineVisible: false, lastValueVisible: false });
       this.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-      v.setData(cs.map(function (c) { return { time: c.time, value: c.volume, color: c.close >= c.open ? "rgba(92,232,170,.35)" : "rgba(255,107,107,.35)" }; }));
+      var off = this.toff;
+      v.setData(cs.map(function (c) { return { time: c.time + off, value: c.volume, color: c.close >= c.open ? "rgba(92,232,170,.35)" : "rgba(255,107,107,.35)" }; }));
       this.extra.vol = [v];
     }
     if (k === "rsi" || k === "macd") return this.showSub(k);
@@ -738,7 +772,7 @@
     var R = this.res, last = this.cs[this.cs.length - 1];
     if (!on || !R.ml) { this.candle.setMarkers([]); return; }
     var up = R.ml.p >= 0.5;
-    this.candle.setMarkers([{ time: last.time, position: up ? "belowBar" : "aboveBar", color: up ? "#5ce8aa" : "#ff6b6b", shape: up ? "arrowUp" : "arrowDown", text: "AI " + pct(up ? R.ml.p : 1 - R.ml.p) }]);
+    this.candle.setMarkers([{ time: last.time + this.toff, position: up ? "belowBar" : "aboveBar", color: up ? "#5ce8aa" : "#ff6b6b", shape: up ? "arrowUp" : "arrowDown", text: "AI " + pct(up ? R.ml.p : 1 - R.ml.p) }]);
   };
   Analyst.prototype.clearAll = function () {
     var self = this;
@@ -786,9 +820,10 @@
       self.data = d;
       self.cs = d.candles;
       self.clearAll();
+      self.toff = barSecOf(self.cs) >= 86400 ? 0 : 6 * 3600;   // графикте Бишкек убактысы (күндүк шамдардан башка)
       var lp = self.cs[self.cs.length - 1].close, p = FX ? fxPrec(lp) : prec(lp);
       self.candle.applyOptions({ priceFormat: { type: "price", precision: p, minMove: Math.pow(10, -p) } });
-      self.candle.setData(self.cs);
+      self.candle.setData(self.cs.map(function (c) { return { time: c.time + self.toff, open: c.open, high: c.high, low: c.low, close: c.close }; }));
       var n = self.cs.length;
       self.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - (self.mode === "hero" ? 110 : 160)), to: n + 3 });
       self.res = AIENG.analyze(self.cs, { horizon: d.horizon || 1 });
@@ -979,7 +1014,7 @@
         self.agent("signal", "done", "▲" + pct(pp) + " ▼" + pct(1 - pp), vd);
         self.el.result.hidden = false;
         sfx("done");
-        self.say(T("aia.s_done"));
+        self.say(T("aia.s_done")); self._said = "aia.s_done";
         if (!self.data || self.data.source !== "live") self.speak(vd > 0 ? "done_up" : vd < 0 ? "done_dn" : "done_flat");
         var rb = self.box(self.el.result);
         return sp.moveTo(rb.x + rb.w - 40, rb.y + 26).then(function () { sp.burst(10, 70); });

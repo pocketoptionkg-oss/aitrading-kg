@@ -244,6 +244,7 @@
   function labels() {
     fab.querySelector(".aib-fab-l").textContent = tx("fab");
     fab.setAttribute("aria-label", tx("fab"));
+    if (nudgeEl) nudgeEl.textContent = tx("nudge");             // тил алмашса — көбүк да жаңы тилде
     root.querySelector("#aib-title").textContent = tx("title");
     root.querySelector(".aib-sub").textContent = tx("sub");
     root.querySelector(".aib-x").setAttribute("aria-label", tx("close"));

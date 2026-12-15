@@ -1311,6 +1311,12 @@ h3 { font-weight: 500; font-size: 1rem; letter-spacing: -0.01em; }
   .ms-card { background: rgba(10, 14, 26, 0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 28px 28px 0 0; }
   .ms-grid a, .ms-grid button { border-radius: 18px; background: rgba(255, 255, 255, 0.04); }
 }
+/* Тар телефон (≤400px): «Жаңылыктар» сыяктуу узун аттар кесилбесин */
+@media (max-width: 400px) {
+  .tabbar { left: 6px; right: 6px; padding: 4px; }
+  .tabbar a, .tabbar button { padding: 4px 0; font-size: 0.64rem; letter-spacing: -0.02em; }
+}
+@media (max-width: 340px) { .tabbar a, .tabbar button { font-size: 0.58rem; } }
 
 /* ---------- Hero ---------- */
 .hero { padding: 64px 0 56px; }
@@ -1534,7 +1540,7 @@ h3 { font-weight: 500; font-size: 1rem; letter-spacing: -0.01em; }
 
 /* Рынок пульсу */
 .pulse { background: var(--glass-bg, var(--card)); }
-.pulse-body { padding: 16px; display: grid; gap: 14px; }
+.pulse-body { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }   /* узун баскыч тар экранда панелди кеңейтпесин */
 .pulse-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pstat { padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); display: grid; gap: 4px; min-width: 0; }
 .pstat span { font-size: 0.78rem; color: var(--muted); }
@@ -1554,6 +1560,7 @@ h3 { font-weight: 500; font-size: 1rem; letter-spacing: -0.01em; }
 .ntf-box h3 { margin: 0 0 10px; font-size: 0.95rem; }
 .ntf-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .ntf-row .btn svg { width: 16px; height: 16px; }
+.ntf-row .btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
 .ntf-note, .ntf-st { margin: 10px 0 0; font-size: 0.84rem; color: var(--muted); }
 .ntf-st { color: #cfeee0; }
 .ntf-st:empty { display: none; }

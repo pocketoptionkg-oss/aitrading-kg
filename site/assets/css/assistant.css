@@ -19,7 +19,7 @@ html.no-scroll .aib-fab, html.no-scroll .aib-nudge { display: none; }
 
 .aib-nudge {
   position: fixed; right: 20px; bottom: calc(var(--aib-b) + 62px); z-index: 70; max-width: 260px;
-  padding: 10px 14px; border-radius: 14px 14px 4px 14px; border: 1px solid var(--line-2); background: var(--card); color: var(--text);
+  padding: 10px 14px; border-radius: 14px 14px 4px 14px; border: 1px solid var(--line-2); background: linear-gradient(180deg, #16223a, #0e1626); color: var(--text);
   font: 600 0.86rem/1.35 var(--font-body); text-align: left; cursor: pointer; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
   animation: aibPop 0.25s ease;
 }

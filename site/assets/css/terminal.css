@@ -165,6 +165,16 @@
 .tm-tbl td { padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tm-tbl tr:last-child td { border-bottom: 0; }
 .tm-tbl .btn-sm { min-height: 40px; padding: 0 12px; }
+/* Таблица капталга сүрүлсө (.is-scroll — terminal.js), «Жабуу» баскычы оң жакта туруктуу көрүнөт.
+   separate — сызыктарды ар бир уячанын өзү тартат, кадалган уяча аларды жаппайт. */
+.tm-tbl table.tm-pos { border-collapse: separate; border-spacing: 0; }
+.tm-tbl.is-scroll .tm-pos th:last-child, .tm-tbl.is-scroll .tm-pos td:last-child { position: sticky; right: 0; z-index: 1; background: #0b111d; box-shadow: -10px 0 12px -8px rgba(0, 0, 0, 0.7); }
+/* ИИ-жардамчынын баскычы бул бетте кичине — «LONG/SHORT ачуу» баскычын жаппасын */
+@media (min-width: 641px) {
+  body[data-page="terminal"] .aib-fab { width: 52px; padding: 0; justify-content: center; }
+  body[data-page="terminal"] .aib-fab-l { display: none; }
+  body[data-page="terminal"] .aib-fab::after { top: 8px; left: auto; right: 8px; }
+}
 
 /* ---------- BingX CTA ---------- */
 .tm-cta { padding: 20px; display: grid; gap: 14px; align-items: center; margin: 0 0 48px; }

@@ -680,7 +680,7 @@
       eh: snap ? Math.max(m.row[2], r.px) : null, el: snap ? Math.min(m.row[3], r.px) : null });
     acc.balance -= fee;
     saveAcc();
-    toast(T("tm.opened"));
+    toast(T("tm.opened") + " " + T("tm.fee_paid", { v: fU(fee) + " USDT" }));
     updateCalc(); renderAcc(true); invalidate();
   }
 
@@ -827,6 +827,7 @@
     box.innerHTML =
       row("tm.cost", r.notional ? esc(fU(r.notional)) + " USDT" : "—") +
       row("tm.margin", r.margin ? esc(fU(r.margin)) + " USDT" : "—") +
+      row("tm.fee", r.fees ? "≈ " + esc(fU(r.fees)) + " USDT · " + esc(T("tm.fee_note", { p: fmtNum(FEE * 100, 2) + "%" })) : "—") +
       row("tm.risk", r.risk ? esc(fU(r.risk)) + " USDT · " + esc(T("tm.of_acc", { p: fmtNum(r.riskPct * 100, 2) + "%" })) : "—", r.riskPct > MAX_RISK + 1e-9 ? "tm-down" : "") +
       row("tm.liq", r.px ? esc(fP(r.liq)) : "—") +
       row("tm.free", esc(fU(freeBal())) + " USDT");
@@ -906,10 +907,16 @@
         cell("tm.hist", esc(acc.n || 0) + ' <span class="tm-dim">(' + wins + " / " + ((acc.n || 0) - wins) + ")</span>") +
         cell("tm.total", '<span class="' + dirCls(total) + '">' + esc(signed(total)) + "</span>") +
       "</div>" +
-      (acc.pos.length ? '<div class="tm-tbl"><table><thead>' + th(["tm.th_asset", "tm.th_side", "tm.th_entry", "tm.th_qty", "tm.th_stop", "tm.now", "tm.th_pnl", "tm.action"]) + "</thead><tbody>" + rows + "</tbody></table></div>"
+      (acc.pos.length ? '<div class="tm-tbl"><table class="tm-pos"><thead>' + th(["tm.th_asset", "tm.th_side", "tm.th_entry", "tm.th_qty", "tm.th_stop", "tm.now", "tm.th_pnl", "tm.action"]) + "</thead><tbody>" + rows + "</tbody></table></div>"
         : '<p class="tm-empty">' + esc(T("tm.no_pos")) + "</p>") +
       (hist ? '<h2 class="tm-h-hist">' + esc(T("tm.hist")) + '</h2><div class="tm-tbl"><table><thead>' + th(["tm.th_time", "tm.th_asset", "tm.th_side", "tm.th_entry", "tm.exit", "tm.th_pnl", "tm.th_note"]) + "</thead><tbody>" + hist + "</tbody></table></div>" : "");
     restoreFocus(el, fk);
+    markScroll();
+  }
+  /** Позициялар таблицасы капталга сүрүлсө гана «Жабуу» мамычасы оң жакта кадалып турат (телефон). */
+  function markScroll() {
+    const t = document.querySelector(".tm-pos"), w = t && t.parentNode;
+    if (w) w.classList.toggle("is-scroll", w.scrollWidth > w.clientWidth + 1);
   }
   function updateAccNums() {
     let unreal = 0;
@@ -923,6 +930,7 @@
     const u = $("#tAccUnr"), b = $("#tAccBal");
     if (u) { u.textContent = signed(unreal); u.className = dirCls(unreal); }
     if (b) b.textContent = fU(acc.balance);
+    if (acc.pos.length) markScroll();                              // баалар келгенде таблица кеңейиши мүмкүн
   }
   function cell(k, v) { return '<div><div class="tm-label">' + esc(T(k)) + '</div><div class="tm-kv">' + v + "</div></div>"; }
 
@@ -1250,6 +1258,7 @@
       else if (!TS.idle) { touch(); resume(); }
     });
     window.addEventListener("resize", invalidate);
+    window.addEventListener("resize", markScroll);
     if (window.AT && AT.onLang) AT.onLang(() => { if (TS.built) { build(); renderOhlc(TS.hover ? hoverIdx() : TS.candles.length - 1); } });
   }
 
@@ -1268,7 +1277,8 @@
     if (!document.hidden) resume();
   }
 
-  window.AT_TERMINAL = { _test: { calc: calc, fitQty: fitQty, merge: merge, closePos: closePos, hitOf: hitOf, scanRows: scanRows, runRows: runRows,
+  // Текшерүү үчүн ички функциялар — жергиликтүү серверде гана (иштеп жаткан сайтта көрүнбөйт)
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) window.AT_TERMINAL = { _test: { calc: calc, fitQty: fitQty, merge: merge, closePos: closePos, hitOf: hitOf, scanRows: scanRows, runRows: runRows,
     syncStops: syncStops, pollStops: pollStops, checkLive: checkLive, TS: TS, CLK: CLK, MKT: MKT, exNow: exNow, acc: () => acc,
     storeOk: () => storeOk, goIdle: goIdle, via: via, bxFrom: bxFrom, closedOf: closedOf, freshM1: freshM1, BX_AGE: BX_AGE } };
   start();
