@@ -60,6 +60,7 @@ except Exception as _e:  # noqa: BLE001
     print("! tg_digest: %s" % _e)
     DG = None
 import tg_partners as PT  # noqa: E402  — өнөктөштүк программа («Маркетинг» → панель)
+import tg_course as CR  # noqa: E402  — курс: тариф → чек → админ ✅ → жабык топ (15.12)
 try:                                                  # ликвидациялар, киттер, күндүн жыйынтыгы, VIP жарнамасы
     import tg_market as MK  # noqa: E402
 except Exception as _e:  # noqa: BLE001
@@ -149,19 +150,19 @@ def video_for(key, lang):
 #  Тексттер (KG / RU)
 # ======================================================================
 MENU = {
-    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "🤖 Жардам", "🌍 Тил / Язык"], ["📢 Ачык канал"]],
-    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "🤖 Помощь", "🌍 Тил / Язык"], ["📢 Открытый канал"]],
+    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "🤖 Жардам", "🌍 Тил / Язык"], ["📢 Ачык канал", "🎓 Курс"]],
+    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "🤖 Помощь", "🌍 Тил / Язык"], ["📢 Открытый канал", "🎓 Курс"]],
 }
 OPEN_CHANNEL = (os.environ.get("TG_OPEN_CHANNEL") or "https://t.me/+Hz_BkT5n_BJmZWUy").strip()   # автордун ачык Telegram-каналы (05.12)
 ADMIN_BTN = "🛠 ADMIN PANEL"
 ACTIONS = {}
 for _lang, rows in MENU.items():
-    for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang", "channel"], [b for r in rows for b in r]):
+    for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang", "channel", "course"], [b for r in rows for b in r]):
         ACTIONS[_txt] = _act
 ACTIONS[ADMIN_BTN] = "admin"
 ACTIONS["💬 Колдоо"] = ACTIONS["💬 Поддержка"] = "support"   # эски клавиатуралар (10.12 чейин)
 CMDS = {"/start": "start", "/signals": "signals", "/register": "register", "/learn": "learn", "/profile": "profile",
-        "/help": "support", "/lang": "lang", "/admin": "admin", "/find": "find", "/partner": "partner"}
+        "/help": "support", "/lang": "lang", "/admin": "admin", "/find": "find", "/partner": "partner", "/kurs": "course"}
 
 TX = {
     "kg": {
@@ -826,6 +827,7 @@ class App:
         self.content = CT.ContentDesk(self, self.news) if (CT is not None and news and os.environ.get("TG_CONTENT", "1") != "0") else None
         self.digest = DG.DigestDesk(self, self.news) if (DG is not None and news and os.environ.get("TG_DIGEST", "1") != "0") else None
         self.partners = PT.Partners(self)
+        self.course = CR.Course(self)
 
     # ---------- Telegram жардамчылары ----------
     def api(self, method, payload, chat=None, timeout=20):
@@ -1006,7 +1008,7 @@ class App:
             return self.on_join_request(upd["chat_join_request"])
         if upd.get("channel_post"):
             cp = upd["channel_post"].get("chat") or {}
-            if cp.get("id") and cp["id"] not in (self.db.kv("ch:bingx"), self.db.kv("ch:binodex")) and (channel_kind(cp.get("title")) or not self.db.kv("chask:%s" % cp["id"])):
+            if cp.get("id") and cp["id"] not in (self.db.kv("ch:bingx"), self.db.kv("ch:binodex"), self.db.kv("ch:course")) and (channel_kind(cp.get("title")) or not self.db.kv("chask:%s" % cp["id"])):
                 self.on_channel({"chat": cp, "new_chat_member": {"status": "administrator"}})
             return None
         if mcm and mcm.get("chat", {}).get("type") == "private":
@@ -1097,6 +1099,8 @@ class App:
         if cmd in ("/digest", "/daijest") and self.is_admin(uid) and self.digest:
             threading.Thread(target=self.digest.preview, args=(uid,), daemon=True).start()
             return self.send(uid, "🔶 Дайджест, 📊 карточка жана ⚡ шашылыш — үлгүлөр даярдалып жатат (~2 мүн)…")
+        if cmd in ("/kurs", "/kurs_rekv") and self.is_admin(uid):
+            return self.course.on_admin_cmd(u, cmd, text)
         if cmd in ("/kanal", "/channels") and self.is_admin(uid):
             return self.adm_channels(u)
         act = CMDS.get(cmd) if cmd else ACTIONS.get(text)
@@ -1200,6 +1204,8 @@ class App:
             return self.adm_home(u)
         if act == "partner":
             return self.partners.show(u)
+        if act == "course":
+            return self.course.show(u)
         return self.send(uid, T(u, "menu_hint"), self.menu_kb(u))
 
     # ---------- Катталуу ----------
@@ -1244,6 +1250,8 @@ class App:
         uid, step = u["id"], u["step"]
         if step.startswith("pt:"):
             return self.partners.on_step(u, text)
+        if step.startswith("crs:"):
+            return self.course.on_step(u, m)
         if step == "wa":
             c = m.get("contact") or {}
             wa = norm_wa(c.get("phone_number") or text)
@@ -1439,6 +1447,10 @@ class App:
             return self.notebook(uid, data, msg)
         if data.startswith("pt:"):
             return self.partners.on_cb(u, data, msg)
+        if data.startswith("crs:"):
+            return self.course.on_cb(u, data)
+        if data.startswith("cra:"):
+            return self.course.on_admin_cb(u, data, msg) if self.is_admin(uid) else None
         if data.startswith("pa:"):
             return self.partners.on_admin_cb(u, data, msg) if self.is_admin(uid) else None
         if data.startswith("mq:"):
@@ -1448,11 +1460,11 @@ class App:
         if data.startswith("chset:") and self.is_admin(uid):
             _, kind, rest = data.split(":", 2)
             cid, _, th = rest.partition(":")
-            if kind in ("bingx", "binodex") and re.match(r"^-?\d+$", cid) and re.match(r"^\d*$", th):
+            if kind in ("bingx", "binodex", "course") and re.match(r"^-?\d+$", cid) and re.match(r"^\d*$", th):
                 self.db.kv_set("ch:" + kind, int(cid))
-                self.db.kv_set("th:" + kind, int(th) if th else None)
+                self.db.kv_set("th:" + kind, int(th) if th and kind != "course" else None)
                 self.db.kv_set("gask:%s:%s" % (cid, th or 0), None)
-                return self.send(uid, "✅ Канал → %s ✓" % ("BingX (фьючерс)" if kind == "bingx" else "BinoDex"))
+                return self.send(uid, "✅ Канал → %s ✓" % {"bingx": "BingX (фьючерс)", "binodex": "BinoDex", "course": "🎓 Курс (жабык топ)"}[kind])
             return None
         if data == "chinv":
             return self.send_invite(u)
@@ -1986,7 +1998,7 @@ class App:
         elif st in ("administrator", "creator"):
             self.db.kv_set("chask:%s" % cid, 1)
             self.notify_admins("📢 Бот <b>%s</b> каналында админ. Бул канал кайсы сигналдар үчүн? / Для каких сигналов этот канал?" % E(title),
-                               ik([[("📈 BingX (фьючерс)", "chset:bingx:%s" % cid), ("⚡ BinoDex", "chset:binodex:%s" % cid)]]))
+                               ik([[("📈 BingX (фьючерс)", "chset:bingx:%s" % cid), ("⚡ BinoDex", "chset:binodex:%s" % cid)], [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)]]))
         return True
 
     def on_join_request(self, rq):
@@ -1995,6 +2007,9 @@ class App:
         fr = rq.get("from") or {}
         uid = fr.get("id")
         kinds = [k for k in ("bingx", "binodex") if self.db.kv("ch:" + k) == cid]
+        if cid and uid and not kinds and self.db.kv("ch:course") == cid:      # курстун жабык тобу
+            u0 = self.db.user(uid) or {}
+            return self.course.on_join_request(cid, uid, u0.get("lang") or ("ru" if (fr.get("language_code") or "").startswith("ru") else "kg"))
         if not cid or not uid or not kinds:
             return None
         u = self.db.user(uid)
@@ -2026,7 +2041,8 @@ class App:
         suf = (":%s" % thread) if thread else ""
         where = (" (тема #%s)" % thread) if thread else ""
         return self.send(uid, "📢 <b>%s</b>%s — бот админ (%s).\nДля каких сигналов этот канал/тема?" % (E(title), where, rights),
-                         ik([[("📈 BingX (фьючерс)", "chset:bingx:%s%s" % (cid, suf)), ("⚡ BinoDex", "chset:binodex:%s%s" % (cid, suf))]]))
+                         ik([[("📈 BingX (фьючерс)", "chset:bingx:%s%s" % (cid, suf)), ("⚡ BinoDex", "chset:binodex:%s%s" % (cid, suf))],
+                             [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)]]))
 
     def adm_channels(self, u):
         lines = []
