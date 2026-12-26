@@ -1555,7 +1555,7 @@ class App:
         return self.send(uid, head + tail, ik(([[(T(u, "btn_now"), "sig:now"), (T(u, "btn_off"), "sig:off") if u.get("signals") else (T(u, "btn_on"), "sig:on")]] if self.engine else [])
                                               + ([[(JN.BTN[JN.lang(u)], "menu:join")]] if JN.ON else []) + [
                                                [(T(u, "btn_site_sig"), site_access_url(uid))],
-                                               [(T(u, "btn_channel"), "chinv")] if self.channel_for(u) else []]))
+                                               [(T(u, "btn_channel"), "chinv")] if self.channel_for(u) and not self.group_access(u) else []]))
 
     def show_futures(self, u, mid=None):
         """⭐ Сигналдар (26.12): BingX фьючерс. Ачык соодалар доступ барларга гана; жыйынтык менен статистика — баарына, кандай болсо ошондой."""
@@ -1572,7 +1572,7 @@ class App:
         elif not ok:
             rows.append([(T(u, "btn_register"), "menu:register")])
         if ok:
-            rows += [[(T(u, "btn_channel"), "chinv")] if self.channel_for(u) else [], [(T(u, "btn_site_sig"), site_access_url(uid))]]
+            rows += [[(T(u, "btn_channel"), "chinv")] if self.channel_for(u) and not self.group_access(u) else [], [(T(u, "btn_site_sig"), site_access_url(uid))]]
         return self.edit(uid, mid, text, ik(rows)) if mid else self.send(uid, text, ik(rows))
 
     def show_now(self, u):
@@ -2405,11 +2405,18 @@ class App:
             pl = {"chat_id": cid, "text": "✅ AITRADING.KG: здесь будут сигналы %s. Тестовое сообщение." % nm}
             if th:
                 pl["message_thread_id"] = th
-            r = self.api("sendMessage", pl) if test else None
+            off = kind == "bingx" and not self.fut_vip()
+            route = ("только в группу 🚀" if ru else "🚀 тобуна гана") if (JN.ON and self.join.group() and os.environ.get("TG_JOIN_POST", "1") != "0") \
+                else ("группа не подключена — сигналы идут админам" if ru else "топ туташкан жок — сигналдар админге барат")
+            r = self.api("sendMessage", pl) if test and not off else None   # VIP'ке сынак да жөнөтпөйбүз
             info = self.api("getChat", {"chat_id": cid}) or {}
             nm2 = E(info.get("title") or str(cid)) + ((" · тема #%s" % th) if th else "")
             if not test:
-                lines.append("%s %s: <b>%s</b>" % ("✅" if info else "⚠️", nm, nm2))
+                lines.append("%s %s: <b>%s</b>%s" % ("✅" if info else "⚠️", nm, nm2,
+                             ((" — сигналы сюда НЕ идут, %s (TG_FUT_VIP=1 — вернуть)" if ru else " — сигналдар бул жакка БАРБАЙТ, %s (TG_FUT_VIP=1 — кайтаруу)") % route) if off else ""))
+                continue
+            if off:
+                lines.append(("➖ %s: <b>%s</b> — сигналы сюда не идут (%s), тест не отправлен" if ru else "➖ %s: <b>%s</b> — сигналдар барбайт (%s), сынак жөнөтүлгөн жок") % (nm, nm2, route))
                 continue
             lines.append(("✅ %s: <b>%s</b> — тест отправлен" if r else "⚠️ %s: <b>%s</b> — не отправлено (проверьте права бота)") % (nm, nm2))
         jid = self.join.group() if JN.ON else None        # бул топко сынак билдирүү жөнөтпөйбүз
@@ -2417,6 +2424,15 @@ class App:
             lines.append(("🚀 Группа сигналов: " if ru else "🚀 Соода сигналдары: ") + (("<b>%s</b>" % E((self.api("getChat", {"chat_id": jid}) or {}).get("title") or str(jid))) if jid else ("✗ не подключена" if ru else "✗ туташкан жок")))
         kb = None if test else ik([[("🧪 Отправить тест в канал" if ru else "🧪 Каналга сынак жөнөтүү", "adm:chtest")], [("⬅️ ADMIN PANEL", "adm:home")]])
         return self.send(u["id"], ("📢 <b>Каналы</b>\n" if ru else "📢 <b>Каналдар</b>\n") + "\n".join(lines), kb)
+
+    def fut_vip(self):
+        """26.12 автор: фьючерс сигналдары VIP каналга (ch:bingx) барбайт — «Стан_код мастер групп» тобуна гана.
+        TG_FUT_VIP=1 — мурдагыдай VIP'ке да жөнөтүү (ачык жазылганда гана; TG_JOIN=0 болсо да VIP өзү кайтпайт — Codex 26.12)."""
+        return os.environ.get("TG_FUT_VIP", "0") == "1"
+
+    def group_access(self, u):
+        """Жабык канал баскычы VIP эмес, сигналдар тобуна алып барат (шарты: BingX + 50 $, tg_join)."""
+        return JN.ON and not self.fut_vip() and (u.get("broker") == "bingx" or not BINARY)
 
     def channel_for(self, u):
         b = u.get("broker")
@@ -2441,6 +2457,8 @@ class App:
         return link
 
     def send_invite(self, u):
+        if self.group_access(u):
+            return self.join.send_invite(u)              # 26.12: доступ — сигналдар тобуна (шарт аткарылбаса, шартты көрсөтөт)
         if u.get("status") != "active":
             return None
         link = self.invite_link(u)
@@ -2463,9 +2481,10 @@ class App:
     # ---------- BingX фьючерс сигналдары ----------
     def fut_publish(self, kind, tr, extra):
         lang = os.environ.get("TG_CH_LANG", "ru")                # каналдар — орусча (автордун өтүнүчү)
-        chan = self.db.kv("ch:bingx")
+        chan = self.db.kv("ch:bingx") if self.fut_vip() else None   # 26.12 автор: VIP'ке фьючерс сигналдары барбайт, топко гана
         grp = self.join.group() if JN.ON and os.environ.get("TG_JOIN_POST", "1") != "0" else None   # 25.12: 50 $ менен киргендердин тобу
         targets = [c for c in (chan, grp if grp != chan else None) if c] or [a for a in self.admins]   # экөө тең жок болсо — админге көрүү үчүн
+        failed = []
         for chat in targets:
             th = self.db.kv("th:bingx") if chat == chan else None
             if kind == "signal":
@@ -2479,10 +2498,13 @@ class App:
                             mid = fid and True
                     except Exception as e:  # noqa: BLE001
                         print("! fut card: %s" % e)
-                if not mid:
-                    self.send(chat, text, thread=th)
-            else:
-                self.send(chat, FUT.msg_update(tr, extra["kind"], extra["price"], extra.get("hist") or [], lang), thread=th)
+                if not mid and not self.send(chat, text, thread=th):
+                    failed.append(chat)
+            elif not self.send(chat, FUT.msg_update(tr, extra["kind"], extra["price"], extra.get("hist") or [], lang), thread=th):
+                failed.append(chat)
+        if failed and not set(failed) <= set(self.admins):     # топ кабыл алган жок — сигнал жоголбосун, админ билсин (Codex 26.12)
+            self.notify_admins("⚠️ Фьючерс %s (%s) не дошёл в группу/канал %s. Проверьте, что бот админ в группе сигналов (/kanal)." % (
+                "сигнал" if kind == "signal" else "итог", E(str(tr.get("sym") or "?")), ", ".join(map(str, failed))))
 
     def loop_futures(self):
         desk = FUT.Desk(lambda: self.db.kv("fut"), lambda st: self.db.kv_set("fut", st), self.fut_publish)
