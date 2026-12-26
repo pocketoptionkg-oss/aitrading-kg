@@ -869,15 +869,23 @@ class NewsDesk:
         return self.app.show_profile(self.db.user(u["id"]))
 
     # ---------- Админ ----------
-    def admin_rows(self):
+    def admin_rows(self, ru=False):
         paused = self.db.kv("urgent_paused")
         fp, cp = self.db.kv("feed_posts_paused"), self.db.kv("cal_paused")
+        if ru:
+            return [[("🚨 Срочная новость", "nw:urg"), ("🐦 Твит (X)", "nw:tw")],
+                    [("▶️ Включить плашку рынка" if paused else "⏸ Остановить плашку рынка", "nw:auto"), ("📈 Рынок сейчас", "nw:now")],
+                    [("▶️ Автоновости" if fp else "⏸ Автоновости", "nw:feed"), ("▶️ Анонсы" if cp else "⏸ Анонсы", "nw:cal")],
+                    [("👀 Пример поста", "nw:sample"), ("📅 Анонсы на сегодня", "nw:today")]]
         return [[("🚨 Шашылыш жаңылык", "nw:urg"), ("🐦 Твит (X)", "nw:tw")],
                 [("▶️ Рынок плашкасын улантуу" if paused else "⏸ Рынок плашкасын токтотуу", "nw:auto"), ("📈 Рынок азыр", "nw:now")],
                 [("▶️ Авто-жаңылыктар" if fp else "⏸ Авто-жаңылыктар", "nw:feed"), ("▶️ Анонстор" if cp else "⏸ Анонстор", "nw:cal")],
                 [("👀 Пост үлгүсү", "nw:sample"), ("📅 Бүгүнкү анонстор", "nw:today")]]
 
-    def status_line(self):
+    def status_line(self, ru=False):
+        if ru:
+            return "Новости → %s · Сайт/приложение: %s · Лента: %s · Перевод: %s" % (
+                E(self.dest_name()), "✓" if self.live.ok() else "нет LIVE_KEY", E(self.feed_state), "✓ Claude" if self._has_key() else "нет (на русском)")
         return "Жаңылыктар → %s · Сайт/тиркеме: %s · Агым: %s · Котормо: %s" % (
             E(self.dest_name()), "✓" if self.live.ok() else "LIVE_KEY жок", E(self.feed_state), "✓ Claude" if self._has_key() else "жок (орусча)")
 

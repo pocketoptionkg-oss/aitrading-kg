@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS partner_income(tg_id INTEGER, month TEXT, income REAL
 TX = {
     "kg": {
         "intro": "🤝 <b>Өнөктөштүк программа</b>\n\n"
-                 "Каалаган адам өнөктөш боло алат: жеке шилтемеңиз менен жаңы трейдерлерди <b>BinoDex</b> же <b>BingX</b>'ке чакырасыз.\n\n"
+                 "Каалаган адам өнөктөш боло алат: жеке шилтемеңиз менен жаңы трейдерлерди <b>BingX</b>'ке чакырасыз.\n\n"
                  "💰 <b>{pct}%</b> — сиз чакырган трейдерлер үчүн брокер авторго (TRADER KG) төлөгөн кирешенин {pct}%ы сизге. "
                  "Эсеп айына бир жолу, төлөмдү автор кол менен жөнөтөт.\n"
                  "📊 Башкаруу панелинде: шилтемеге канча өтүү болду, канча адам ботко келди, катталды, толуктады жана канча эсептелди.\n\n"
@@ -68,7 +68,7 @@ TX = {
         "btn_share": "📤 Шилтемени бөлүшүү",
         "btn_pay": "💳 Төлөм реквизиттери",
         "btn_refresh": "🔄 Жаңыртуу",
-        "share_text": "AITRADING.KG — ИИ сигналдары жана сабактар (BinoDex, BingX). 18+, соода тобокелдиктүү.",
+        "share_text": "AITRADING.KG — ИИ сигналдары жана сабактар (BingX, Binance). 18+, соода тобокелдиктүү.",
         "ask_pay": "💳 Төлөм кайда жөнөтүлсүн? Бир билдирүү менен жазыңыз, мисалы:\n<code>USDT TRC20: T…</code> же <code>BingX UID 12345678</code>\n(150 белгиге чейин. Сырсөз, карта коду, SMS-код ЖАЗБАҢЫЗ.)",
         "pay_ok": "✓ Реквизиттер сакталды.",
         "pay_bad": "Өтө узун же бош. 150 белгиге чейин жазыңыз.",
@@ -81,7 +81,7 @@ TX = {
     },
     "ru": {
         "intro": "🤝 <b>Партнёрская программа</b>\n\n"
-                 "Партнёром может стать любой: по личной ссылке вы приглашаете новых трейдеров на <b>BinoDex</b> или <b>BingX</b>.\n\n"
+                 "Партнёром может стать любой: по личной ссылке вы приглашаете новых трейдеров на <b>BingX</b>.\n\n"
                  "💰 <b>{pct}%</b> — вам {pct}% от дохода, который брокер платит автору (TRADER KG) за приглашённых вами трейдеров. "
                  "Расчёт раз в месяц, выплату автор отправляет вручную.\n"
                  "📊 В панели управления: сколько было переходов по ссылке, сколько людей пришли в бот, зарегистрировались, пополнили и сколько начислено.\n\n"
@@ -102,7 +102,7 @@ TX = {
         "btn_share": "📤 Поделиться ссылкой",
         "btn_pay": "💳 Реквизиты для выплаты",
         "btn_refresh": "🔄 Обновить",
-        "share_text": "AITRADING.KG — ИИ-сигналы и обучение (BinoDex, BingX). 18+, торговля рискованна.",
+        "share_text": "AITRADING.KG — ИИ-сигналы и обучение (BingX, Binance). 18+, торговля рискованна.",
         "ask_pay": "💳 Куда отправлять выплату? Напишите одним сообщением, например:\n<code>USDT TRC20: T…</code> или <code>BingX UID 12345678</code>\n(до 150 символов. НЕ пишите пароли, коды карт, SMS-коды.)",
         "pay_ok": "✓ Реквизиты сохранены.",
         "pay_bad": "Слишком длинно или пусто. Напишите до 150 символов.",
@@ -166,6 +166,9 @@ def month_prev():
     return d.strftime("%Y-%m")
 
 
+BINARY = os.environ.get("TG_BINARY", "0") == "1"      # 25.12 автор: бинардык опциондор бүттү
+
+
 def config_ref(name):
     try:
         with open(CONFIG_JS, encoding="utf-8") as f:
@@ -212,9 +215,9 @@ class Partners:
 
     def route(self, p):
         bot = self.bot_base()
-        bd = (p.get("bd_url") or "").strip()
+        bd = (p.get("bd_url") or "").strip() if BINARY else ""        # 25.12: өнөктөштүн шилтемеси BinoDex'ке эмес, ботко алып барат
         return {"on": 1 if p.get("on_") else 0,
-                "bd": bd or (self.app.refs.get("binodex") or config_ref("BINODEX_REF_URL")),
+                "bd": (bd or self.app.refs.get("binodex") or config_ref("BINODEX_REF_URL")) if BINARY else "",
                 "bx": self.app.refs.get("bingx") or config_ref("BINGX_REF_URL"),
                 "bot": (bot + "?start=p_" + p["code"]) if bot else "",
                 "main": "bd" if bd else "bot"}
@@ -358,9 +361,9 @@ class Partners:
         return self.show(self.db.user(u["id"]))
 
     # ---------- ADMIN PANEL ----------
-    def admin_row(self):
+    def admin_row(self, ru=False):
         n = (self.db.one("SELECT COUNT(*) n FROM partners") or {}).get("n", 0)
-        return [("🤝 Өнөктөштөр (%d)" % n, "pa:home")]
+        return [(("🤝 Партнёры (%d)" if ru else "🤝 Өнөктөштөр (%d)") % n, "pa:home")]
 
     def p_line(self, p):
         c, t = self.counts(p["tg_id"]), self.totals(p["tg_id"])
@@ -394,11 +397,11 @@ class Partners:
         ms = self.months(tg)
         mtxt = "\n".join("  %s: киреше $%s → %d%% = <b>$%s</b> %s" % (m["month"], money(m["income"]), int(round(SHARE * 100)), money(m["payout"]),
                                                                     "✅ төлөндү" if m["paid"] else "⏳") for m in ms[:6]) or "  азырынча жок"
-        text = ("🤝 <b>Өнөктөш</b> %s\n%s\nКод: <code>%s</code> · %s\nШилтеме: %s\nBinoDex шилтемеси: %s\nРеквизиттер: %s\n\nАйлар:\n%s") % (
+        text = ("🤝 <b>Өнөктөш</b> %s\n%s\nКод: <code>%s</code> · %s\nШилтеме: %s\n%sРеквизиттер: %s\n\nАйлар:\n%s") % (
             self.app.user_link(pu), self.p_line(p), E(p["code"]), "иштейт" if p.get("on_") else "⛔ өчүк", E(L["main"]),
-            E(p["bd_url"]) if p.get("bd_url") else "жок (автордун жалпы шилтемеси: %s)" % E(r["bd"] or "—"),
+            "BinoDex шилтемеси: %s\n" % (E(p["bd_url"]) if p.get("bd_url") else "жок (автордун жалпы шилтемеси: %s)" % E(r["bd"] or "—")) if BINARY else "",
             E(p["pay"]) if p.get("pay") else "коюла элек", mtxt)
-        rows = [[("🔗 BinoDex шилтемеси", "pa:bd:%d" % tg), ("💵 Айлык киреше", "pa:inc:%d" % tg)]]
+        rows = [([("🔗 BinoDex шилтемеси", "pa:bd:%d" % tg)] if BINARY else []) + [("💵 Айлык киреше", "pa:inc:%d" % tg)]]
         for m in ms:
             if not m["paid"] and (m["payout"] or 0) > 0:
                 rows.append([("✅ %s төлөндү ($%s)" % (m["month"], money(m["payout"])), "pa:paid:%d:%s" % (tg, m["month"]))])

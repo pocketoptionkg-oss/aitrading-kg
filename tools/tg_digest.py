@@ -832,9 +832,9 @@ class DigestDesk:
             self.app.send(aid, "! шашылыш: %s" % html.escape(str(e)[:200]))
         return True
 
-    def status_line(self):
+    def status_line(self, ru=False):
         st = self.db.kv("dg_urg") or {}
-        return "🔶 Дайджест%s: %s · ⚡ бүгүн %d/%d · %s" % ("" if has_ai() else " (OPENAI_API_KEY жок — 📊 гана)"," ".join("%02d:%02d" % (h, m) for h, m, _ in slots()),
+        return ("🔶 Дайджест%s: %s · ⚡ сегодня %d/%d · %s" if ru else "🔶 Дайджест%s: %s · ⚡ бүгүн %d/%d · %s") % ("" if has_ai() else " (нет OPENAI_API_KEY, только 📊)" if ru else " (OPENAI_API_KEY жок — 📊 гана)"," ".join("%02d:%02d" % (h, m) for h, m, _ in slots()),
                                                       st.get("n", 0) if st.get("d") == dt.datetime.now(BISHKEK).strftime("%Y-%m-%d") else 0,
                                                       URGENT_MAX, self.state)
 

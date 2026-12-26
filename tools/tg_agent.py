@@ -48,7 +48,8 @@ def sessions():
         return (S.SESSIONS or "").strip() or "күнү-түнү / круглосуточно"
     except Exception:  # noqa: BLE001
         return ""
-MIN_DEP = os.environ.get("TG_MIN_DEP_BINODEX", "20")
+BINARY = os.environ.get("TG_BINARY", "0") == "1"       # 25.12 автор: бинардык опциондор бүттү
+MIN_DEP = os.environ.get("TG_MIN_DEP_BINODEX", "20") if BINARY else (os.environ.get("TG_JOIN_MIN") or "50")
 
 
 def _claude_on():
@@ -76,7 +77,7 @@ def stage(u, free_left):
     if st == "pending":
         return None                                    # админ текшерип жатат — тынчсыздандырбайбыз
     if not u.get("trader_id"):
-        return "register" if free_left <= 0 else "try_free"
+        return "register" if free_left <= 0 or not BINARY else "try_free"   # акысыз сигналдар BinoDex менен кошо бүттү
     return "register"
 
 
@@ -204,6 +205,33 @@ def _llm(system, messages, max_tokens=400):
 def system_for(u, stg, free_left, lang):
     return SYSTEM.format(lang_name="Russian" if lang == "ru" else "Kyrgyz", goal=GOALS.get(stg, GOALS[None]), dep=MIN_DEP,
                          sess=sessions(), kb=knowledge(), ctx=ctx_of(u, free_left))
+
+
+
+if not BINARY:                                          # 25.12: BinoDex жок — BingX, 50 $ жана «🚀» баскычы
+    TPL["ru"]["register"] = ["{name}, привет! 👋 Это AI TRADING KG. Чтобы вступить в торговые сигналы, зарегистрируйтесь на BingX по нашей ссылке и пополните свой счёт от ${dep}. Помочь пошагово?",
+                             "{name}, вы ещё не в группе сигналов. Нажмите «🚀 Вступить в торговые сигналы» — там условия и ссылка."]
+    TPL["ru"]["deposit"] = ["{name}, регистрация есть ✅ Осталось пополнить свой счёт на бирже от ${dep}. Деньги остаются у вас. Нужна помощь с пополнением?",
+                            "{name}, после пополнения откройте «🚀 Вступить в торговые сигналы» и нажмите «🔄 Проверить снова» — бот проверит сам."]
+    TPL["kg"]["register"] = ["{name}, салам! 👋 Бул AI TRADING KG. Соода сигналдарына кошулуу үчүн биздин шилтеме менен BingX'те катталып, өз эсебиңизди ${dep}дан толуктаңыз. Кадам-кадам жардам берейинби?",
+                             "{name}, сиз али сигналдар тобунда эмессиз. «🚀 Соода сигналдарына кошулуу» баскычын басыңыз — шарттары жана шилтеме ошол жерде."]
+    TPL["kg"]["deposit"] = ["{name}, катталуу бар ✅ Биржадагы өз эсебиңизди ${dep}дан толуктоо калды. Акча өзүңүздө калат. Толуктоого жардам керекпи?",
+                            "{name}, толуктагандан кийин «🚀 Соода сигналдарына кошулуу» → «🔄 Кайра текшерүү» басыңыз — бот өзү текшерет."]
+    GOALS["register"] = "зарегистрироваться на BingX по нашей ссылке, пополнить свой счёт от %s $ и отправить UID через «🚀 Вступить в торговые сигналы»" % MIN_DEP
+    GOALS["deposit"] = "пополнить свой счёт BingX от %s $ и нажать «🔄 Проверить снова» в «🚀 Вступить в торговые сигналы»" % MIN_DEP
+    for _a, _b in (
+        ("the partners BinoDex and BingX, risk management.", "the exchanges BingX (our partner) and Binance (free lesson only, no partner link), spot, real stocks, ETFs, gold and silver, futures, risk management."),
+        ("- New registration is offered ONLY on BingX. Never suggest registering a new BinoDex account and never give a BinoDex registration link; people already registered on BinoDex keep their verification and signals.",
+         "- The project no longer works with binary options (BinoDex, Pocket Option): since 25.12.2026 there are no such signals, sessions, lessons or registrations. "
+         "Ignore everything about BinoDex in the knowledge base. If asked, say honestly that binary options are discontinued. Registration for signals is offered ONLY on BingX."),
+        ("«🔐 Проверить через BinoDex», «✅ Отправить ID», «✅ Отправить UID»", "«🚀 Вступить в торговые сигналы», «🎓 Пройти курс за оплату», «3️⃣ Отправить UID»"),
+        ("«🔐 BinoDex аркылуу текшерүү», «✅ ID жөнөтүү», «✅ UID жөнөтүү»", "«🚀 Соода сигналдарына кошулуу», «🎓 Акы төлөп курстан өтүү», «3️⃣ UID жөнөтүү»"),
+        ("The ID is sent only via the «✅ Send ID» button flow.", "The UID is sent only via the «🚀» button flow."),
+        ("Current BinoDex trading sessions (Bishkek time): {sess}. Minimum BinoDex deposit for signals: {dep} dollars.",
+         "To join the signals: register on BingX by our link and keep at least {dep} dollars on the person's OWN exchange account (it is not a payment to us), then send the UID. The course is a separate paid service."),
+    ):
+        assert _a in SYSTEM, _a[:40]
+        SYSTEM = SYSTEM.replace(_a, _b)
 
 
 HELP_LINE = {

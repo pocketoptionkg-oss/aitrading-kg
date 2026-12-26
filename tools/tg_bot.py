@@ -61,6 +61,8 @@ except Exception as _e:  # noqa: BLE001
     DG = None
 import tg_partners as PT  # noqa: E402  — өнөктөштүк программа («Маркетинг» → панель)
 import tg_course as CR  # noqa: E402  — курс: тариф → чек → админ ✅ → жабык топ (15.12)
+import tg_ui as UI  # noqa: E402  — баскычтардын түсү жана Premium-значоктор (26.12)
+import tg_join as JN  # noqa: E402  — соода сигналдарына кошулуу: BingX + 50 $ → жабык топ (25.12)
 try:                                                  # ликвидациялар, киттер, күндүн жыйынтыгы, VIP жарнамасы
     import tg_market as MK  # noqa: E402
 except Exception as _e:  # noqa: BLE001
@@ -91,7 +93,8 @@ def _js_map(js, name):
 
 # 14.12 автор: «боттогу BinoDex катталуу шилтемесин алып сал». Демейки — BinoDex шилтемеси жана тандоосу көрүнбөйт.
 # Мурунку абалга кайтаруу: TG_BD_REF=1. BinoDex'теги эски мүчөлөрдүн ID/толуктоо текшерүүсү иштей берет.
-BD_REF_ON = os.environ.get("TG_BD_REF", "0") == "1"
+BINARY = os.environ.get("TG_BINARY", "0") == "1"      # 25.12 автор: бинардык опциондор бүттү — BinoDex сигналдары, сессиялары жана сабагы өчүк
+BD_REF_ON = BINARY and os.environ.get("TG_BD_REF", "0") == "1"
 
 
 def brokers_kb():
@@ -150,19 +153,29 @@ def video_for(key, lang):
 #  Тексттер (KG / RU)
 # ======================================================================
 MENU = {
-    "kg": [["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"], ["🌐 Сайт", "🤖 Жардам", "🌍 Тил / Язык"], ["📢 Ачык канал", "🎓 Курс"]],
-    "ru": [["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"], ["🌐 Сайт", "🤖 Помощь", "🌍 Тил / Язык"], ["📢 Открытый канал", "🎓 Курс"]],
+    "kg": [[JN.BTN["kg"]], ["🎓 Акы төлөп курстан өтүү"], ["⭐ Сигналдар", "📝 Катталуу"], ["📚 Окуу", "👤 Профиль"],
+           ["🌐 Сайт", "🤖 Жардам", "🌍 Тил / Язык"], ["📢 Ачык канал"]],
+    "ru": [[JN.BTN["ru"]], ["🎓 Пройти курс за оплату"], ["⭐ Сигналы", "📝 Регистрация"], ["📚 Обучение", "👤 Профиль"],
+           ["🌐 Сайт", "🤖 Помощь", "🌍 Тил / Язык"], ["📢 Открытый канал"]],
 }
+COURSE_BTN = {_l: _r[1][0] for _l, _r in MENU.items()}
 OPEN_CHANNEL = (os.environ.get("TG_OPEN_CHANNEL") or "https://t.me/+Hz_BkT5n_BJmZWUy").strip()   # автордун ачык Telegram-каналы (05.12)
+ST_RU = (("маалымат жок", "нет данных"), ("башталды", "запущено"), ("жаңылык белгиленди", "новостей отмечено"), ("шашылыш жөнөтүлдү", "срочное отправлено"),
+         ("жөнөтүлдү", "отправлено"), ("даяр эмес", "не готово"), ("күтүүдө", "ждёт"), ("ката:", "ошибка:"), (": жаңы ", ": новых "),
+         ("→ жок (/news же", "→ не задан (/news или"), ("OPENAI_API_KEY жок", "нет OPENAI_API_KEY"))
 ADMIN_BTN = "🛠 ADMIN PANEL"
 ACTIONS = {}
 for _lang, rows in MENU.items():
-    for _act, _txt in zip(["signals", "register", "learn", "profile", "site", "support", "lang", "channel", "course"], [b for r in rows for b in r]):
+    for _act, _txt in zip(["join", "course", "signals", "register", "learn", "profile", "site", "support", "lang", "channel"], [b for r in rows for b in r]):
         ACTIONS[_txt] = _act
 ACTIONS[ADMIN_BTN] = "admin"
 ACTIONS["💬 Колдоо"] = ACTIONS["💬 Поддержка"] = "support"   # эски клавиатуралар (10.12 чейин)
+ACTIONS["🎓 Курс"] = "course"                               # эски клавиатуралар (25.12 чейин)
+for _txt, _act in list(ACTIONS.items()):                   # Premium-значок коюлса, баскыч эмодзисиз текст жөнөтөт
+    ACTIONS.setdefault(UI.plain(_txt), _act)
+MENU = {_l: [_r for _r in _rows if (JN.ON or _r[0] not in JN.BTN.values()) and (CR.ON or _r[0] not in COURSE_BTN.values())] for _l, _rows in MENU.items()}
 CMDS = {"/start": "start", "/signals": "signals", "/register": "register", "/learn": "learn", "/profile": "profile",
-        "/help": "support", "/lang": "lang", "/admin": "admin", "/find": "find", "/partner": "partner", "/kurs": "course"}
+        "/help": "support", "/lang": "lang", "/admin": "admin", "/find": "find", "/partner": "partner", "/kurs": "course", "/join": "join"}
 
 TX = {
     "kg": {
@@ -252,11 +265,11 @@ TX = {
                "active": "✅ Активдүү", "suspended": "⛔ Токтотулган", "rejected": "❌ Четке кагылды", "blocked": "🚫 Бот бөгөттөлгөн"},
         "profile": "👤 <b>Профиль</b>\nСтатус: {st}\nБрокер: {br}\n{api}Сигналдар: {sig}\nАкыркы кирүү: бүгүн · {days} күн кирбесеңиз доступ токтойт",
         "no_broker": "тандала элек",
-        "api_line": "BingX: шилтеме {i} · толуктоо {d} · KYC {k} · соода {tr}\nТаза актив: <b>{bal} USDT</b> ({t} жаңыртылды)\n",
+        "api_line": "BingX: шилтеме {i} · толуктоо {d} ({t} текшерилди)\n",
         "btn_change": "📝 Брокер/ID өзгөртүү",
         # Окуу
         "learn": "📚 <b>Окуу</b> — кыска сабактар. Толугу сайтта.",
-        "lessons": ["1. Негизги сөздөр", "2. BingX: катталуу жана USDT", "3. BinoDex: демо-эсеп", "4. Тобокелдик эрежелери", "5. Сигналды кантип окуу"],
+        "lessons": ["1. Негизги сөздөр", "2. BingX: катталуу жана USDT", "3. Binance: окуу эсебинен баштоо", "4. Тобокелдик эрежелери", "5. Сигналды кантип окуу"],
         "l_basics": "<b>Негизги сөздөр</b>\n• <b>Брокер, биржа</b> — акчаңыз турган соода платформасы.\n• <b>USDT</b> — баасы 1 долларга жакын стейблкоин, биржада доллардын ордуна.\n"
                     "• <b>Демо-эсеп</b> — виртуалдык акча менен машыгуу.\n• <b>Рыноктук ордер</b> — азыркы баада ошол замат; <b>лимиттик</b> — сиз жазган баага жеткенде.\n"
                     "• <b>Тобокелдик</b> — акчанын бир бөлүгүн же баарын жоготуу мүмкүнчүлүгү. Трейдингде ал дайыма бар.",
@@ -267,6 +280,13 @@ TX = {
         "l_binodex": "<b>BinoDex: демо-эсеп</b>\n1) Катталып, email'ди ырастаңыз.\n2) Демо-эсепке которулуңуз — виртуалдык баланс.\n"
                      "3) Активди, сумманы жана мөөнөттү тандаңыз; багыт: өйдө же ылдый.\n4) Ар бир сооданы дептерге жазыңыз: себеп жана натыйжа.\n"
                      "Демодо туруктуу натыйжа болмоюнча реалдуу акча салбаңыз. Кыска мөөнөттө жоготуу тез болот.",
+        "l_binance": "<b>Binance: окуу эсебинен баштоо</b>\n1) binance.com расмий сайтында же тиркемесинде катталыңыз. Өлкөңүздө кайсы кызматтар иштээрин ошол жерден текшериңиз.\n"
+                     "2) 2FA күйгүзүңүз. Сырсөз жана коддорду эч кимге айтпаңыз.\n"
+                     "3) Адегенде Trade → Demo Trading: виртуалдык акча менен машыгуу. Ал үчүн инсандыкты ырастоо талап кылынбайт.\n"
+                     "4) Спот: лимиттик ордер сиз жазган баада, рыноктук ордер азыркы баада аткарылат. Комиссияны ордер берердин алдында караңыз.\n"
+                     "5) Чыныгы эсеп үчүн инсандыкты ырастоо керек. Жоготсоңуз болот деген акча менен гана баштаңыз.\n"
+                     "6) Ботко API ачкыч керек болсо: Account → API Management. IP боюнча чектөө коюп, <b>акча чыгарууну өчүк калтырыңыз</b>. Жашыруун ачкыч бир гана жолу көрсөтүлөт.\n"
+                     "Биздин Binance'те өнөктөштүк шилтемебиз жок: шилтеме сунуштагандарга ишенбеңиз.",
         "l_rules": "<b>Тобокелдиктин 6 эрежеси</b>\n1) Ашыкча акча менен гана — үй-бүлөнүн акчасын салбаңыз.\n2) Карызга соода кылбаңыз.\n3) Адегенде демо.\n"
                    "4) «Кепилденген киреше» — алдамчылыктын белгиси.\n5) Акчаңызды эч кимге «башкарууга» бербеңиз.\n"
                    "6) Ачууланып «кайтарып алам» деп соода кылбаңыз. Утулганда сумманы эселеп коюу (мартингейл) — тез жоготуунун жолу.",
@@ -368,10 +388,10 @@ TX = {
                "active": "✅ Активен", "suspended": "⛔ Приостановлен", "rejected": "❌ Отклонено", "blocked": "🚫 Бот заблокирован"},
         "profile": "👤 <b>Профиль</b>\nСтатус: {st}\nБрокер: {br}\n{api}Сигналы: {sig}\nПоследний заход: сегодня · без заходов {days} дней доступ приостановится",
         "no_broker": "не выбран",
-        "api_line": "BingX: ссылка {i} · пополнение {d} · KYC {k} · сделки {tr}\nЧистые активы: <b>{bal} USDT</b> (обновлено {t})\n",
+        "api_line": "BingX: ссылка {i} · пополнение {d} (проверено {t})\n",
         "btn_change": "📝 Сменить брокера/ID",
         "learn": "📚 <b>Обучение</b> — короткие уроки. Полная версия на сайте.",
-        "lessons": ["1. Основные слова", "2. BingX: регистрация и USDT", "3. BinoDex: демо-счёт", "4. Правила риска", "5. Как читать сигнал"],
+        "lessons": ["1. Основные слова", "2. BingX: регистрация и USDT", "3. Binance: начать с учебного счёта", "4. Правила риска", "5. Как читать сигнал"],
         "l_basics": "<b>Основные слова</b>\n• <b>Брокер, биржа</b> — платформа, где лежат ваши деньги.\n• <b>USDT</b> — стейблкоин ≈ 1 доллар, на бирже вместо долларов.\n"
                     "• <b>Демо-счёт</b> — тренировка на виртуальных деньгах.\n• <b>Рыночный ордер</b> — сразу по текущей цене; <b>лимитный</b> — когда цена дойдёт до вашей.\n"
                     "• <b>Риск</b> — возможность потерять часть или все деньги. В трейдинге он есть всегда.",
@@ -382,6 +402,13 @@ TX = {
         "l_binodex": "<b>BinoDex: демо-счёт</b>\n1) Зарегистрируйтесь и подтвердите email.\n2) Переключитесь на демо-счёт — виртуальный баланс.\n"
                      "3) Выберите актив, сумму и срок; направление: вверх или вниз.\n4) Записывайте каждую сделку: причина и результат.\n"
                      "Пока на демо нет стабильного результата, реальные деньги не вносите. На коротких сроках потери быстрые.",
+        "l_binance": "<b>Binance: начать с учебного счёта</b>\n1) Зарегистрируйтесь на официальном сайте binance.com или в приложении. Там же проверьте, какие услуги доступны в вашей стране.\n"
+                     "2) Включите 2FA. Пароль и коды никому не сообщайте.\n"
+                     "3) Начните с Trade → Demo Trading: тренировка на виртуальных деньгах. Подтверждать личность для неё не нужно.\n"
+                     "4) Спот: лимитный ордер исполняется по вашей цене, рыночный — по текущей. Комиссию смотрите перед отправкой ордера.\n"
+                     "5) Для реального счёта нужно подтвердить личность. Начинайте только с денег, которые готовы потерять.\n"
+                     "6) Нужен ключ API для бота: Account → API Management. Ограничьте ключ по IP и <b>оставьте вывод выключенным</b>. Секретный ключ показывают один раз.\n"
+                     "У нас нет партнёрской ссылки Binance: не верьте тем, кто её предлагает от нашего имени.",
         "l_rules": "<b>6 правил риска</b>\n1) Только свободные деньги — не семейные.\n2) Не торгуйте в долг.\n3) Сначала демо.\n"
                    "4) «Гарантированный доход» — признак мошенничества.\n5) Не отдавайте деньги «в управление».\n"
                    "6) Не отыгрывайтесь. Удваивать ставку после проигрыша (мартингейл) — быстрый путь к потере всего.",
@@ -399,8 +426,8 @@ TX = {
         "stats_title": "📊 Статистика сигналов бота",
     },
 }
-LESSON_KEYS = [("l_basics", "basics"), ("l_bingx", "bingx"), ("l_binodex", "binodex"), ("l_rules", "rules"), ("l_signal", "")]
-LESSON_VIDEO = {"l_basics": "basics", "l_bingx": "bingx-register", "l_binodex": "binodex-demo", "l_rules": "rules", "l_signal": "signals"}   # config.js → VIDEOS
+LESSON_KEYS = [("l_basics", "basics"), ("l_bingx", "bingx"), ("l_binance", None), ("l_rules", "rules"), ("l_signal", "")]
+LESSON_VIDEO = {"l_basics": "basics", "l_bingx": "bingx-register", "l_binance": "binance-start", "l_rules": "rules", "l_signal": "signals"}   # config.js → VIDEOS
 
 
 DAY_TEASER = os.environ.get("TG_DAY_TEASER", "1") != "0"   # доступу жоктарга күндүн кыскача жыйынтыгы + катталуу (05.12)
@@ -450,6 +477,32 @@ TX_GATE = {
 }
 for _l, _d in TX_GATE.items():
     TX[_l].update(_d)
+if not BINARY:                                             # сигналдар чатка эмес, жабык топко келет
+    TX["kg"]["activated"] = ("✅ <b>Доступ ачылды!</b>\n⭐ Сигналдар жана жыйынтыктары жабык топко келет. Ар бир сигнал — ыктымалдык, кепилдик эмес.\n"
+                             "Кичине суммадан баштаңыз: акчаны жоготуп алуу коркунучу бар.")
+    TX["ru"]["activated"] = ("✅ <b>Доступ открыт!</b>\n⭐ Сигналы и результаты приходят в закрытую группу. Каждый сигнал — вероятность, а не гарантия.\n"
+                             "Начните с небольшой суммы: деньги можно потерять.")
+    TX["kg"]["ask_proof"] = "📷 Толуктоонун скриншотун жөнөтүңүз (BingX → Активдер). Скриншот жок болсо — «Өткөрүү»."
+    TX["ru"]["ask_proof"] = "📷 Пришлите скриншот пополнения (BingX → Активы). Нет скриншота — «Пропустить»."
+TX["kg"]["sig_group"] = ("⭐ <b>Сигналдар</b>: доступ ачык.\nСигналдар жана алардын жыйынтыктары жабык каналга келет. "
+                         "Ар бир сигнал — ыктымалдык, кепилдик эмес. Кирүү үчүн баскычты басыңыз 👇")
+TX["ru"]["sig_group"] = ("⭐ <b>Сигналы</b>: доступ открыт.\nСигналы и их результаты приходят в закрытый канал. "
+                         "Каждый сигнал — вероятность, а не гарантия. Чтобы войти, нажмите кнопку 👇")
+if JN.ON:
+    TX["kg"]["sig_locked"] = ("⭐ <b>Сигналдар</b>\n\nСигналдар BingX'те биздин шилтеме менен катталып, өз эсебиңизди кеминде %g $ толуктагандан кийин ачылат. "
+                              "Акча биржадагы өз эсебиңизде калат." % JN.MIN)
+    TX["ru"]["sig_locked"] = ("⭐ <b>Сигналы</b>\n\nСигналы открываются после регистрации на BingX по нашей ссылке и пополнения своего счёта минимум на %g $. "
+                              "Деньги остаются на вашем счёте на бирже." % JN.MIN)
+if not BINARY:                                            # 25.12: бинардык опциондор тексттерден алынды
+    TX["kg"]["welcome"] = TX["kg"]["welcome"].replace(
+        "BinoDex (кыска мөөнөт, ▲/▼) жана BingX спот (▲ сатып алуу). ", "крипто, акция, ETF, алтын жана күмүш рыноктору. ").replace("BingX же BinoDex'те", "BingX'те").replace(
+        "Биз бул брокерлердин өнөктөшүбүз: сиз биздин шилтеме менен катталсаңыз, брокер бизге", "Биз BingX'тин өнөктөшүбүз: сиз биздин шилтеме менен катталсаңыз, биржа бизге")
+    TX["ru"]["welcome"] = TX["ru"]["welcome"].replace(
+        "BinoDex (короткие сделки, ▲/▼) и спот BingX (▲ покупка). ", "рынки криптовалют, акций, ETF, золота и серебра. ").replace("на BingX или BinoDex по", "на BingX по").replace(
+        "Мы партнёры этих брокеров: если вы регистрируетесь по нашей ссылке, брокер платит", "Мы партнёры BingX: если вы регистрируетесь по нашей ссылке, биржа платит")
+    TX["kg"]["wa_ok"], TX["ru"]["wa_ok"] = "✓ Рахмат! Номер сакталды. Эми биржаны тандаңыз:", "✓ Спасибо! Номер сохранён. Теперь выберите биржу:"
+    for _l in ("kg", "ru"):
+        TX[_l]["l_signal"] = "\n".join(x for x in TX[_l]["l_signal"].split("\n") if "Экспирация" not in x)
 # 10.12: «🤖 Жардам» — алгач ИИ-жардамчы (автор жеке жетелебейт); чыныгы техникалык көйгөй — «✉️ Админге жазуу»
 TX["kg"].update({"support_ai": "🤖 <b>ИИ-жардамчы</b>\nСуроону жазыңыз — дароо жооп берем: катталуу, толуктоо, ID жөнөтүү, сигнал менен соода, сайт жана бот.\n\n"
                                "Скриншот же техникалык көйгөй (ID башка аккаунтка байланган, текшерүү 24 сааттан ашык созулду) болсо — «✉️ Админге жазуу».",
@@ -474,18 +527,18 @@ HELP_Q = {   # (баскыч, ИИге кетүүчү толук суроо)
            ("💳 Кантип толуктайм?", "Эсепти кантип толуктайм?"),
            ("✅ Катталдым — эми эмне?", "Катталдым — эми эмне кылам?"),
            ("📈 Сигнал менен кантип соода кылам?", "Сигнал менен кантип соода кылам?"),
-           ("⚖️ BingX же BinoDex?", "BingX же BinoDex — кайсынысын тандайм?")],
+           ("⚖️ Спот же фьючерс?", "Спот менен фьючерстин айырмасы эмнеде жана жаңыдан баштаган адамга кайсынысы ылайыктуу?")],
     "ru": [("🚀 С чего начать?", "Я новичок. С чего начать? Расскажите весь путь по шагам."),
            ("📝 Как зарегистрироваться?", "Как зарегистрироваться по вашей ссылке?"),
            ("💳 Как пополнить?", "Как пополнить счёт?"),
            ("✅ Зарегистрировался — что дальше?", "Я зарегистрировался — что делать дальше?"),
            ("📈 Как торговать по сигналу?", "Как торговать по сигналу?"),
-           ("⚖️ BingX или BinoDex?", "BingX или BinoDex — что выбрать?")],
+           ("⚖️ Спот или фьючерсы?", "Чем спот отличается от фьючерсов и что подходит новичку?")],
 }
 TX_CH = {
-    "kg": {"btn_channel": "🔐 Жабык каналга кирүү", "ch_invite": "🔐 <b>{b} жабык каналы</b> сиз үчүн ачык.\nШилтеме жеке жана бир жолку (24 саат). Аны эч кимге бербеңиз.",
+    "kg": {"btn_channel": "🔐 Жабык каналга кирүү", "ch_invite": "🔐 <b>{b} жабык каналы</b> сиз үчүн ачык.\nШилтемени басып, өтүнүч жөнөтүңүз — бот дароо кабыл алат. Шилтеме жеке (24 саат), башка адамды киргизбейт.",
            "ch_none": "Жабык канал азырынча даярдалып жатат — сигналдар ушул чатка келет."},
-    "ru": {"btn_channel": "🔐 Войти в закрытый канал", "ch_invite": "🔐 <b>Закрытый канал {b}</b> открыт для вас.\nСсылка личная и одноразовая (24 часа). Никому её не передавайте.",
+    "ru": {"btn_channel": "🔐 Войти в закрытый канал", "ch_invite": "🔐 <b>Закрытый канал {b}</b> открыт для вас.\nНажмите ссылку и подайте заявку — бот примет её сразу. Ссылка личная (24 часа), другого человека по ней не примут.",
            "ch_none": "Закрытый канал ещё готовится — сигналы будут приходить в этот чат."},
 }
 for _l, _d in TX_CH.items():
@@ -494,6 +547,11 @@ TX["kg"].update({"join_need": "🔐 <b>{b} жабык каналы</b> — ко�
                  "btn_open_bot": "🤖 Ботту ачуу"})
 TX["ru"].update({"join_need": "🔐 <b>Закрытый канал {b}</b> — только для участников команды.\nЧтобы войти: зарегистрируйтесь в {b} по нашей ссылке, пополните счёт и отправьте ID в бот — после проверки бот сам даст ссылку.",
                  "btn_open_bot": "🤖 Открыть бота"})
+
+
+def rev_tag(u):
+    """Заявканын белгиси: брокер же ID алмашса, админдеги эски баскыч иштебей калат."""
+    return hashlib.sha1(("%s|%s" % (u.get("broker"), u.get("trader_id"))).encode()).hexdigest()[:8]
 
 
 def channel_kind(title):
@@ -810,9 +868,11 @@ class App:
         self.channel = chat if chat.startswith("-") or chat.startswith("@") else None
         self.exp = exp or [1]
         self.engine = None
-        if signals:
+        self.signals_on = bool(signals)
+        markets = ({"binodex"} if BINARY else set()) | ({"bingx"} if os.environ.get("TG_SPOT_BINGX") == "1" else set())
+        if signals and markets:
             a = argparse.Namespace(dry_run=False, lang=os.environ.get("TG_LANG", "kg"), state=os.path.join(HERE, "tg_state.json"),
-                                   exp=self.exp, markets={"binodex"} | ({"bingx"} if os.environ.get("TG_SPOT_BINGX") == "1" else set()),
+                                   exp=self.exp, markets=markets,
                                    force=False, verbose=False)   # BingX — фьючерс гана (tg_futures); спот: TG_SPOT_BINGX=1
             self.engine = Engine(a, self)
         try:                                              # автор тандаган сессиялар (/hours → ✅) — kv'де
@@ -828,13 +888,41 @@ class App:
         self.digest = DG.DigestDesk(self, self.news) if (DG is not None and news and os.environ.get("TG_DIGEST", "1") != "0") else None
         self.partners = PT.Partners(self)
         self.course = CR.Course(self)
+        self.join = JN.Join(self)
+        if JN.ON and not self.db.kv("join_since"):
+            self.db.kv_set("join_since", S.now_ms())      # буга чейин доступ алгандарга эски чек калат
 
     # ---------- Telegram жардамчылары ----------
     def api(self, method, payload, chat=None, timeout=20):
         if method in QUIET_METHODS and isinstance(payload, dict) and quiet_chat(payload.get("chat_id")):
             payload.setdefault("disable_notification", True)
+        kb0, icons = (payload or {}).get("reply_markup") if isinstance(payload, dict) else None, False
+        if kb0:
+            # өз значоктор жеке чаттарда гана: каналда Telegram аларга уруксат бербейт
+            cid = payload.get("chat_id")
+            kb, icons = self.paint(kb0, isinstance(cid, int) and cid > 0)
+            payload = dict(payload, reply_markup=kb)
         try:
-            return (self.tg.call(method, payload, timeout=timeout) or {}).get("result")
+            try:
+                r = (self.tg.call(method, payload, timeout=timeout) or {}).get("result")
+            except S.Fetch as e:
+                # Кайталоо «Bad Request» жообунда гана: ал — билдирүү так жеткен жок дегени. Байланыш үзүлсө кайталабайбыз, эки жолу кетип калат.
+                if not kb0 or payload["reply_markup"] == kb0 or "Bad Request" not in str(e) or re.search(r"chat not found|not modified|to edit not found", str(e), re.I):
+                    raise
+                r, sent = None, False
+                if icons:                                 # адегенде значоксуз (түсү калат), анан таза клавиатура — күнөөлүүсү так билинсин
+                    try:
+                        r = (self.tg.call(method, dict(payload, reply_markup=self.paint(kb0, False)[0]), timeout=timeout) or {}).get("result")
+                        sent = True
+                        self.icons_off(e)
+                    except S.Fetch as e1:
+                        if "Bad Request" not in str(e1):
+                            raise
+                if not sent:
+                    r = (self.tg.call(method, dict(payload, reply_markup=kb0), timeout=timeout) or {}).get("result")
+                    self.no_style = True                  # түстү кабыл алган жок — кайра иштетилгенге чейин түссүз
+                    print("! баскычтын түсү өтпөдү: %s" % e)
+            return r
         except S.Fetch as e:
             m = str(e)
             if chat and re.search(r"blocked|deactivated|chat not found|user is deactivated|Forbidden", m, re.I):
@@ -844,6 +932,21 @@ class App:
             elif "message is not modified" not in m:
                 print("! %s: %s" % (method, m))
             return None
+
+    no_style = False
+
+    def paint(self, kb, icons=True):
+        if self.no_style:
+            return kb, False
+        return UI.paint(kb, self.db.kv("icons") if icons and not self.db.kv("icons_bad") else None,
+                        green=tuple(JN.BTN.values()), blue=tuple(COURSE_BTN.values()))
+
+    def icons_off(self, e):
+        with self.db.lock:
+            first = not self.db.kv("icons_bad")
+            self.db.kv_set("icons_bad", 1)
+        if first:
+            self.notify_admins("🎨 Telegram не принял значки на кнопках, бот работает с обычными. Чаще всего причина: у владельца бота (аккаунт в @BotFather) нет Telegram Premium.\n<code>%s</code>" % E(self.tg.redact(str(e))[:200]))
 
     def photo(self, chat, img, caption, kb=None, thread=None, silent=False, loud=False):
         """img: PNG байттары (биринчи жолу жүктөлөт) же Telegram file_id (кайра колдонуу). Кайтарат: file_id же None.
@@ -856,7 +959,7 @@ class App:
                 if thread:
                     fields["message_thread_id"] = thread
                 if kb is not None:
-                    fields["reply_markup"] = json.dumps(kb, ensure_ascii=False)
+                    fields["reply_markup"] = json.dumps(self.paint(kb, False)[0], ensure_ascii=False)
                 body, ct = _multipart(fields, {"photo": ("aitrading.png", bytes(img), "image/png")})
                 req = urllib.request.Request("https://api.telegram.org/bot%s/sendPhoto" % self.tg.token, data=body,
                                              headers={"Content-Type": ct, "User-Agent": S.UA})
@@ -1008,7 +1111,7 @@ class App:
             return self.on_join_request(upd["chat_join_request"])
         if upd.get("channel_post"):
             cp = upd["channel_post"].get("chat") or {}
-            if cp.get("id") and cp["id"] not in (self.db.kv("ch:bingx"), self.db.kv("ch:binodex"), self.db.kv("ch:course")) and (channel_kind(cp.get("title")) or not self.db.kv("chask:%s" % cp["id"])):
+            if cp.get("id") and cp["id"] not in (self.db.kv("ch:bingx"), self.db.kv("ch:binodex"), self.db.kv("ch:course"), self.db.kv("ch:join")) and not self.db.kv("chask:%s" % cp["id"]):
                 self.on_channel({"chat": cp, "new_chat_member": {"status": "administrator"}})
             return None
         if mcm and mcm.get("chat", {}).get("type") == "private":
@@ -1051,10 +1154,16 @@ class App:
         if start_arg.startswith("ld_"):                    # сайтта WhatsApp калтырып, ботко келди
             self.link_lead(u, start_arg[3:40])
             u = self.db.user(uid)
+        if start_arg.startswith("bx_") and not BINARY and JN.ON:
+            return self.join.old_member(u)
         if start_arg.startswith("bx_"):                    # BinoDex'тен кайтты (OAuth)
             return self.oauth_result(u, start_arg[:80])
         if start_arg == "vip":                             # VIP жарнамасынан келди → дароо катталуу
             return self.open(u, "register")
+        if start_arg in ("signals", "course"):             # сайттагы баскычтар: t.me/<бот>?start=signals
+            if was_new:
+                self.open(u, "start")
+            return self.open(self.db.user(uid), "join" if start_arg == "signals" else "course")
         if start_arg == "partner" or start_arg.startswith("p_"):   # өнөктөштүн шилтемеси же «Башкаруу панели»
             r = self.partners.on_start(u, start_arg[:24], was_new)
             if r is not None:
@@ -1063,6 +1172,8 @@ class App:
         cmd = text.split(" ", 1)[0].split("@", 1)[0].lower() if text.startswith("/") else None
 
         # админдин кадамдары (рассылка, жооп)
+        if self.is_admin(uid) and (u.get("step") or "").startswith("ico:") and not (cmd or text in ACTIONS):
+            return self.icons_step(u, m)                  # башталып калган рассылка значокту өз тексти деп албасын
         if self.is_admin(uid) and not (cmd or text in ACTIONS):
             d = self.db.kv("draft:%d" % uid)
             if d and d.get("stage") == "content":
@@ -1102,14 +1213,14 @@ class App:
         if cmd in ("/kurs", "/kurs_rekv") and self.is_admin(uid):
             return self.course.on_admin_cmd(u, cmd, text)
         if cmd in ("/kanal", "/channels") and self.is_admin(uid):
-            return self.adm_channels(u)
+            return self.adm_channels(u, test=True)
         act = CMDS.get(cmd) if cmd else ACTIONS.get(text)
         if act == "find" and self.is_admin(uid):
             return self.adm_find(u, text.split(" ", 1)[1] if " " in text else "")
         if act:
             return self.open(u, act)
         b = u.get("broker") if u.get("broker") in ("bingx", "binodex") else self.db.kv("regb:%d" % uid)
-        if b in ("bingx", "binodex") and u.get("status") != "active" and re.match(r"^\s*\d{5,15}\s*$", text or ""):
+        if b in (("bingx", "binodex") if BINARY else ("bingx",)) and u.get("status") != "active" and re.match(r"^\s*\d{5,15}\s*$", text or ""):
             u = self.db.upd(uid, step="id:" + b)             # «Отправить ID» баспай эле ID жазды
             return self.on_step(u, m, text)
         if AG is not None and text and not text.startswith("/") and AG.ai_on():
@@ -1185,7 +1296,8 @@ class App:
             return self.show_signals(u)
         if act == "learn":
             L = T(u, "lessons")
-            return self.send(uid, T(u, "learn"), ik([[(L[i], "learn:%d" % i)] for i in range(len(L))] + [[(T(u, "btn_lesson"), S.SITE_URL + "/learn.html")]]))
+            return self.send(uid, T(u, "learn"), ik([[(L[i], "learn:%d" % i)] for i in range(len(L))] + [[(T(u, "btn_lesson"), S.SITE_URL + "/learn.html")]]
+                                                   + ([[(COURSE_BTN["ru" if u.get("lang") == "ru" else "kg"], "menu:course")]] if CR.ON else [])))
         if act == "profile":
             return self.show_profile(u)
         if act == "site":
@@ -1204,8 +1316,10 @@ class App:
             return self.adm_home(u)
         if act == "partner":
             return self.partners.show(u)
-        if act == "course":
+        if act == "course" and CR.ON:
             return self.course.show(u)
+        if act == "join" and JN.ON:
+            return self.join.show(u)
         return self.send(uid, T(u, "menu_hint"), self.menu_kb(u))
 
     # ---------- Катталуу ----------
@@ -1252,6 +1366,10 @@ class App:
             return self.partners.on_step(u, text)
         if step.startswith("crs:"):
             return self.course.on_step(u, m)
+        if step == "join":
+            return self.join.on_step(u, text)
+        if step.startswith("ico:"):
+            return self.icons_step(u, m)
         if step == "wa":
             c = m.get("contact") or {}
             wa = norm_wa(c.get("phone_number") or text)
@@ -1263,20 +1381,33 @@ class App:
                       (lid, S.now_ms(), wa, u.get("first_name") or "", "", u.get("lang") or "kg", "bot", "", "bot", uid))
             self.lead_note(lid, "бот", "%s · %s" % (E(mask_wa(wa)), self.user_link(u)))
             return self.send(uid, T(u, "wa_ok"), brokers_kb())
+        if step == "id:binodex" and not BINARY and JN.ON:
+            return self.join.old_member(self.db.upd(uid, step=None))
         if step.startswith("id:"):
             b = step[3:]
             tid = re.sub(r"\s+", "", text)
-            ok = re.match(r"^\d{5,15}$", tid) if b == "bingx" else re.match(r"^[A-Za-z0-9_-]{3,32}$", tid)
+            ok = JN.Join.norm(tid) if b == "bingx" else re.match(r"^[A-Za-z0-9_-]{3,32}$", tid)
             if not ok:
                 return self.send(uid, T(u, "bad_id", hint=T(u, "hint_" + b)))
+            if b == "bingx":
+                no = self.join.gate(uid, tid)
+                if no:
+                    if no != "wait":
+                        self.db.upd(uid, step=None)
+                    return self.send(uid, self.join.t(u, no))
+                if self.join.owner_of(tid, uid):
+                    self.db.upd(uid, step=None)
+                    return self.join.taken(u, tid)
             other = self.db.one("SELECT * FROM users WHERE broker=? AND trader_id=? AND id<>? AND status IN ('active','pending','wait_dep','suspended')",
-                                (b, tid, uid))
+                                (b, tid, uid)) if b != "bingx" else None
             if other:
                 self.db.upd(uid, step=None)
                 self.notify_admins("⚠️ ID %s (%s) экинчи жолу жөнөтүлдү: %s · мурдагы ээси: %s" % (E(tid), b, self.user_link(u), self.user_link(other)))
                 return self.send(uid, T(u, "id_taken"))
+            if u["status"] == "active" and (u.get("broker") != b or u.get("trader_id") != tid):
+                self.db.upd(uid, status="new")            # жаңы UID — жаңы текшерүү: эски доступ менен текшерилбеген UID ээленбейт
             u = self.db.upd(uid, step=None, broker=b, trader_id=tid, invited=None, deposit=None, kyc=None, traded=None, balance=None)
-            return self.verify(u)
+            return self.verify(u, gated=True)
         if step == "proof":
             if not (m.get("photo") or m.get("document")):
                 return self.send(uid, T(u, "ask_proof"), ik([[(T(u, "btn_skip"), "skipproof")]]))
@@ -1299,9 +1430,26 @@ class App:
         self.db.upd(uid, step=None)
         return self.send(uid, T(u, "menu_hint"), self.menu_kb(u))
 
-    def verify(self, u, quiet=False):
+    def need_min(self, u):
+        """25.12 автор: сигналдар — катталуу + кеминде 50 $. Мурда доступ алгандарга эски чек калат."""
+        old = (u.get("verified_at") or 0) and u["verified_at"] < (self.db.kv("join_since") or 0)
+        return self.min_bal if old or not JN.ON else max(self.min_bal, JN.MIN)
+
+    def verify(self, u, quiet=False, gated=False):
         """BingX: Agent API менен автоматтык. BinoDex (API жок) же BingX ачкычсыз: админ ✅/❌."""
         uid, b = u["id"], u["broker"]
+        if b == "bingx":
+            tid = JN.Join.norm(u["trader_id"])
+            if not tid:                                   # эски жазууда туура эмес UID — кайра сурайбыз
+                self.db.upd(uid, step="id:bingx")
+                return self.send(uid, T(u, "ask_id_bingx"))
+            no = None if gated else self.join.gate(uid, tid)
+            if no:
+                return self.send(uid, self.join.t(u, no))
+            if self.join.owner_of(tid, uid):
+                return self.join.taken(u, tid)
+            if JN.ON and not self.bingx.ok():
+                return self.join.to_admin(u, tid)
         if b == "bingx" and self.bingx.ok():
             if not quiet:
                 self.send(uid, T(u, "checking"))
@@ -1309,17 +1457,34 @@ class App:
                 r = self.bingx.check(u["trader_id"])
             except S.Fetch as e:
                 self.notify_admins("⚠️ BingX API: %s" % E(str(e)))
+                if JN.ON:                                 # заявкада UID жана номер катып калат: башка UID'ге колдонулбайт
+                    if u["status"] in ("new", "rejected", "pending"):
+                        self.db.upd(uid, status="wait_dep")    # API оңолсо maintenance өзү ачат
+                    return self.join.to_admin(u, tid)
                 self.db.upd(uid, status="pending")
                 self.send(uid, T(u, "api_down"))
                 return self.to_review(self.db.user(uid), None)
+            self.db.kv_set("joinreq:%d" % uid, None)      # BingX жооп берди: эски заявка жараксыз
             if r is None:
                 self.db.upd(uid, status="new", invited=0, check_t=S.now_ms())
                 return self.send(uid, T(u, "not_invited"), ik([[(T(u, "btn_ref", b="BingX"), self.refs.get("bingx"))]]))
             u = self.db.upd(uid, invited=1, deposit=int(r["deposit"]), kyc=int(r["kyc"]), traded=int(r["traded"]), balance=r["balance"], check_t=S.now_ms())
-            if not r["deposit"] or r["balance"] < self.min_bal:
+            if JN.ON and u["status"] == "active":          # доступ бар адамдан аны албайбыз: сумма кошулганда гана текшерилет
+                if self.join.ok(uid):
+                    return self.join.send_invite(u)
+                got = self.join.claim(uid, tid, r) if r["deposit"] and r["balance"] >= JN.MIN else None
+                return self.join.accept(uid, tid, got) if got else self.show_profile(u)
+            need = self.need_min(u)
+            if not r["deposit"] or r["balance"] < need:
                 self.db.upd(uid, status="wait_dep")
-                mn = T(u, "min_txt", v=("%g" % self.min_bal)) if self.min_bal > 0 else ""
+                mn = T(u, "min_txt", v=("%g" % need)) if need > 0 else ""
                 return self.send(uid, T(u, "wait_dep", min=mn), ik([[(T(u, "btn_recheck"), "recheck")]]))
+            if JN.ON and r["balance"] >= JN.MIN:              # 25.12: бир шарт — бир топ
+                got = self.join.claim(uid, tid, r)
+                if got:
+                    return self.join.accept(uid, tid, got)
+                self.db.upd(uid, status="new")
+                return self.join.taken(u, tid)
             return self.activate(u, "BingX API")
         # Кол менен текшерүү
         self.db.upd(uid, status="pending", step="proof")
@@ -1342,16 +1507,23 @@ class App:
         for a in self.admins:
             self.send(a, "🧾 <b>Жаңы заявка</b>\n%s\nБрокер: <b>%s</b> · ID: <code>%s</code>\nТил: %s · Булак: %s" % (
                 self.user_link(u), E(u.get("broker") or "—"), E(u.get("trader_id") or "—"), u.get("lang"), E(u.get("src") or "—")),
-                ik([[("✅ Ачуу", "adm:ok:%d" % uid), ("❌ Четке кагуу", "adm:no:%d" % uid)], [("💬 Жазуу", "adm:rep:%d" % uid)]]))
+                ik([[("✅ Ачуу", "adm:ok:%d:%s" % (uid, rev_tag(u))), ("❌ Четке кагуу", "adm:no:%d:%s" % (uid, rev_tag(u)))], [("💬 Жазуу", "adm:rep:%d" % uid)]]))
             if proof_mid:
                 self.api("copyMessage", {"chat_id": a, "from_chat_id": uid, "message_id": proof_mid})
         return self.send(uid, T(u, "sent_review"), self.menu_kb(u))
 
-    def activate(self, u, how):
+    def mark_active(self, uid, **kw):
+        """Доступту базага жазуу. verified_at — БИРИНЧИ жолку дата: эски катышуучу кайра кирсе да эски чек калат."""
+        with self.db.lock:
+            u = self.db.user(uid) or {}
+            return self.db.upd(uid, status="active", verified_at=u.get("verified_at") or S.now_ms(), warned=0, step=None, **kw)
+
+    def activate(self, u, how, invite=True, marked=False):
         uid = u["id"]
-        u = self.db.upd(uid, status="active", verified_at=S.now_ms(), warned=0, step=None)
+        u = self.db.user(uid) if marked else self.mark_active(uid)
         self.send_card(uid, "access", u.get("lang") or "kg", T(u, "activated"), self.menu_kb(u))
-        self.send_invite(u)
+        if invite:
+            self.send_invite(u)
         bal = (" · таза актив %.2f USDT" % u["balance"]) if u.get("balance") is not None else ""
         self.notify_admins("✅ <b>Доступ ачылды</b> (%s): %s · %s <code>%s</code>%s" % (E(how), self.user_link(u), E(u.get("broker") or ""), E(u.get("trader_id") or ""), bal))
         return True
@@ -1362,19 +1534,46 @@ class App:
         hist = self.engine.st["history"] if self.engine else []
         stats = S.stats_line(hist, u.get("lang") or "kg")
         tail = ("\n\n" + E(stats)) if stats else ""
+        if not BINARY and JN.ON and u.get("broker") == "binodex" and not self.join.ok(uid):
+            return self.join.old_member(u)
+        if self.join.banned(uid):                          # админ токтоткон — «40 күн кирген жоксуз» дебейбиз
+            return self.send(uid, self.join.t(u, "stopped"))
         if u["status"] == "suspended":
             return self.send(uid, T(u, "suspended", days=ACCESS_DAYS), ik([[(T(u, "btn_reactivate"), "reactivate")]]))
+        if FUT is not None and not BINARY:
+            return self.show_futures(u)
         if u["status"] != "active":
-            left = self.free_left(u)
-            extra = "\n\n" + (T(u, "free_left", n=left) if left > 0 else T(u, "free_none", m=FREE_SIGNALS))
-            return self.send(uid, T(u, "sig_locked") + extra + tail,
-                             ik([[(T(u, "btn_now"), "sig:now")] if left > 0 else [], [(T(u, "btn_register"), "menu:register")]]))
+            left = self.free_left(u) if self.engine else 0
+            extra = ("\n\n" + (T(u, "free_left", n=left) if left > 0 else T(u, "free_none", m=FREE_SIGNALS))) if self.engine else ""
+            go = (JN.BTN[JN.lang(u)], "menu:join") if JN.ON else (T(u, "btn_register"), "menu:register")
+            return self.send(uid, T(u, "sig_locked") + extra + tail, ik([[(T(u, "btn_now"), "sig:now")] if left > 0 else [], [go]]))
         head = T(u, "sig_on", exp=",".join(map(str, self.exp))) if u.get("signals") else T(u, "sig_off")
         if self.db.kv("signals_paused"):
             head += "\n" + T(u, "paused")
-        return self.send(uid, head + tail, ik([[(T(u, "btn_now"), "sig:now"), (T(u, "btn_off"), "sig:off") if u.get("signals") else (T(u, "btn_on"), "sig:on")],
+        if not self.engine or not BINARY:                 # 25.12: чатка BinoDex сигналдары келбейт — баары жабык каналда жана топто
+            head = T(u, "sig_group") + ("\n" + T(u, "paused") if self.db.kv("signals_paused") else "")
+        return self.send(uid, head + tail, ik(([[(T(u, "btn_now"), "sig:now"), (T(u, "btn_off"), "sig:off") if u.get("signals") else (T(u, "btn_on"), "sig:on")]] if self.engine else [])
+                                              + ([[(JN.BTN[JN.lang(u)], "menu:join")]] if JN.ON else []) + [
                                                [(T(u, "btn_site_sig"), site_access_url(uid))],
                                                [(T(u, "btn_channel"), "chinv")] if self.channel_for(u) else []]))
+
+    def show_futures(self, u, mid=None):
+        """⭐ Сигналдар (26.12): BingX фьючерс. Ачык соодалар доступ барларга гана; жыйынтык менен статистика — баарына, кандай болсо ошондой."""
+        uid, lg = u["id"], u.get("lang") or "kg"
+        ok = (self.db.user(uid) or u)["status"] == "active" and not self.join.banned(uid)
+        text = FUT.panel(self.db.kv("fut"), lg, full=ok)
+        if ok and self.db.kv("signals_paused"):
+            text = T(u, "paused") + "\n\n" + text
+        if not ok:
+            text += "\n\n" + T(u, "sig_locked").split("\n\n", 1)[-1]
+        rows = [[("🔄 Обновить" if lg == "ru" else "🔄 Жаңыртуу", "sig:fut")]]
+        if JN.ON:
+            rows.append([(JN.BTN[JN.lang(u)], "menu:join")])
+        elif not ok:
+            rows.append([(T(u, "btn_register"), "menu:register")])
+        if ok:
+            rows += [[(T(u, "btn_channel"), "chinv")] if self.channel_for(u) else [], [(T(u, "btn_site_sig"), site_access_url(uid))]]
+        return self.edit(uid, mid, text, ik(rows)) if mid else self.send(uid, text, ik(rows))
 
     def show_now(self, u):
         uid = u["id"]
@@ -1410,8 +1609,8 @@ class App:
         else:
             br = "admin" if b == "admin" else T(u, "no_broker")
         yn = lambda v: "—" if v is None else ("✓" if v else "✗")  # noqa: E731
-        api = T(u, "api_line", i=yn(u.get("invited")), d=yn(u.get("deposit")), k=yn(u.get("kyc")), tr=yn(u.get("traded")),
-                bal="%.2f" % (u.get("balance") or 0), t=S.hms(u["check_t"], False) if u.get("check_t") else "—") if u.get("broker") == "bingx" and u.get("check_t") else ""
+        api = T(u, "api_line", i=yn(u.get("invited")), d=yn(u.get("deposit")),   # баланс, KYC, соода көрсөтүлбөйт: UID бөтөн болушу мүмкүн
+                t=S.hms(u["check_t"], False) if u.get("check_t") else "—") if u.get("broker") == "bingx" and u.get("check_t") else ""
         text = T(u, "profile", st=T(u, "st").get(u["status"], u["status"]), br=br, api=api, sig="🔔" if u.get("signals") else "🔕", days=ACCESS_DAYS)
         rows = []
         if u["status"] == "suspended":
@@ -1430,6 +1629,14 @@ class App:
         u = self.ensure_user(fr)
         uid = u["id"]
         msg = cq.get("message") or {}
+        if not BINARY and JN.ON and (data in ("reg:binodex", "sendid:binodex", "proofbd") or
+                                     (u.get("broker") == "binodex" and data in ("recheck", "reactivate", "chinv", "skipproof"))):
+            self.db.upd(uid, step=None)                   # 25.12: эски билдирүүлөрдөгү BinoDex баскычтары
+            return self.join.old_member(self.db.user(uid))
+        if data in ("recheck", "reactivate", "chinv", "proofbd", "skipproof") and self.join.banned(uid):
+            return self.send(uid, self.join.t(u, "stopped"))
+        if (u.get("step") or "").startswith("ico:"):       # значок тандоону таштап, башка баскыч басты
+            u = self.db.upd(uid, step=None)
         if data.startswith("adm:") or data.startswith("bc:"):
             if not self.is_admin(uid):
                 return None
@@ -1449,6 +1656,10 @@ class App:
             return self.partners.on_cb(u, data, msg)
         if data.startswith("crs:"):
             return self.course.on_cb(u, data)
+        if data.startswith("join:"):
+            return self.join.on_cb(u, data) if JN.ON else None
+        if data.startswith("jna:"):
+            return self.join.on_admin_cb(u, data) if self.is_admin(uid) else None
         if data.startswith("cra:"):
             return self.course.on_admin_cb(u, data, msg) if self.is_admin(uid) else None
         if data.startswith("pa:"):
@@ -1460,11 +1671,11 @@ class App:
         if data.startswith("chset:") and self.is_admin(uid):
             _, kind, rest = data.split(":", 2)
             cid, _, th = rest.partition(":")
-            if kind in ("bingx", "binodex", "course") and re.match(r"^-?\d+$", cid) and re.match(r"^\d*$", th):
+            if kind in ("bingx", "binodex", "course", "join") and re.match(r"^-?\d+$", cid) and re.match(r"^\d*$", th):
                 self.db.kv_set("ch:" + kind, int(cid))
-                self.db.kv_set("th:" + kind, int(th) if th and kind != "course" else None)
+                self.db.kv_set("th:" + kind, int(th) if th and kind not in ("course", "join") else None)
                 self.db.kv_set("gask:%s:%s" % (cid, th or 0), None)
-                return self.send(uid, "✅ Канал → %s ✓" % {"bingx": "BingX (фьючерс)", "binodex": "BinoDex", "course": "🎓 Курс (жабык топ)"}[kind])
+                return self.send(uid, "✅ Канал → %s ✓" % {"bingx": "BingX (фьючерс)", "binodex": "BinoDex", "course": "🎓 Курс (жабык топ)", "join": "🚀 Соода сигналдары (жабык топ)"}[kind])
             return None
         if data == "chinv":
             return self.send_invite(u)
@@ -1519,14 +1730,22 @@ class App:
             return self.to_review(u, None)
         if data.startswith("learn:"):
             i = int(data[6:])
+            if i >= len(LESSON_KEYS):
+                return None
             key, anchor = LESSON_KEYS[i]
             return self.send(uid, T(u, key), ik([[(T(u, "btn_video"), video_for(LESSON_VIDEO.get(key), u.get("lang")))],
-                                                 [(T(u, "btn_lesson"), S.SITE_URL + "/learn.html" + ("#" + anchor if anchor else ""))]]))
+                                                 [(T(u, "btn_lesson"), None if anchor is None else S.SITE_URL + "/learn.html" + ("#" + anchor if anchor else ""))]]))
+        if data == "sig:fut":
+            if u["status"] == "suspended" or self.join.banned(uid) or (u.get("broker") == "binodex" and not self.join.ok(uid)) or FUT is None or BINARY:
+                return self.show_signals(u)
+            return self.show_futures(u, msg.get("message_id"))
+        if data.startswith("ico:"):
+            return self.icons_cb(u, data, msg) if self.is_admin(uid) else None
         if data in ("sig:on", "sig:off"):
             self.db.upd(uid, signals=1 if data == "sig:on" else 0)
             return self.show_signals(self.db.user(uid))
         if data == "sig:now":
-            return self.show_now(u)
+            return self.show_now(u) if BINARY else self.show_signals(self.db.user(uid))   # эски «Лучшее сейчас» баскычы
         if data.startswith("menu:"):
             return self.open(u, data[5:])
         return None
@@ -1541,19 +1760,70 @@ class App:
         c = self.counts()
         pend = c.get("pending", 0)
         paused = self.db.kv("signals_paused")
-        text = ("🛠 <b>ADMIN PANEL</b>\n👥 Колдонуучулар: <b>%d</b> · ✅ активдүү %d · ⏳ заявка %d · 💳 толуктоо күтүүдө %d · ⛔ токтотулган %d\n"
-                "BingX API: %s · BinoDex: %s · Сигналдар: %s") % (
+        ru = u.get("lang") == "ru"
+        text = (("🛠 <b>ADMIN PANEL</b>\n👥 Пользователи: <b>%d</b>\n✅ активные %d · ⏳ заявки %d · 💳 ждут пополнения %d · ⛔ остановлены %d\n"
+                "BingX API: %s%s · Сигналы: %s") if ru else ("🛠 <b>ADMIN PANEL</b>\n👥 Колдонуучулар: <b>%d</b> · ✅ активдүү %d · ⏳ заявка %d · 💳 толуктоо күтүүдө %d · ⛔ токтотулган %d\n"
+                "BingX API: %s%s · Сигналдар: %s")) % (
             sum(c.values()), c.get("active", 0), pend, c.get("wait_dep", 0), c.get("suspended", 0),
-            "✓" if self.bingx.ok() else "ачкыч жок (кол менен)", binodex_status(), "⏸ токтотулган" if paused else ("▶️ иштеп жатат" if self.engine else "өчүк (--no-signals)"))
-        kb = ik([[("📣 Рассылка", "adm:bc"), ("🧾 Заявкалар (%d)" % pend, "adm:queue")],
-                 [("👥 Трейдерлер", "adm:users"), ("📊 Статистика", "adm:stats")],
-                 [("▶️ Сигналдарды улантуу" if paused else "⏸ Сигналдарды токтотуу", "adm:sig")], self.partners.admin_row()]
-                + ([[("📒 Блокнот заявок", "nb:p:0"), ("👥 Клиенты бота", "nb:c:in:0")], [("📥 Скачать PDF (заявки + клиенты)", "nb:pdf")]] if u["id"] == self.owner else []) + self.news.admin_rows()
-                + (self.market.admin_rows() if self.market else []))
-        text += "\n" + self.news.status_line() + (("\n" + self.market.status_line()) if self.market else "") + (("\n" + self.content.status_line()) if self.content else "") + (("\n" + self.digest.status_line()) if self.digest else "")
+            "✓" if self.bingx.ok() else ("нет ключа (вручную)" if ru else "ачкыч жок (кол менен)"), " · BinoDex: " + binodex_status() if BINARY else "", ("⏸ на паузе" if ru else "⏸ токтотулган") if paused else (("▶️ работают" if ru else "▶️ иштеп жатат") if self.signals_on else ("выключены" if ru else "өчүк") + " (--no-signals)"))
+        if FUT is not None:
+            text += "\n\n" + FUT.admin_stats(self.db.kv("fut"), u.get("lang")) + "\n"
+        kb = ik([[("📈 Фьючерсы" if ru else "📈 Фьючерстер", "adm:fut" if FUT is not None else None), ("📊 Статистика", "adm:stats")],
+                 [("👥 Трейдеры" if ru else "👥 Трейдерлер", "adm:users"), ("🧾 Заявки (%d)" % pend if ru else "🧾 Заявкалар (%d)" % pend, "adm:queue")],
+                 [("📣 Рассылка", "adm:bc"), ("📢 Каналы" if ru else "📢 Каналдар", "adm:chan")], self.partners.admin_row(ru) + [("🎨 Значки", "ico:home")],
+                 [(("▶️ Включить сигналы" if ru else "▶️ Сигналдарды улантуу") if paused else ("⏸ Остановить сигналы" if ru else "⏸ Сигналдарды токтотуу"), "adm:sig")]]
+                + ([[("📒 Блокнот заявок", "nb:p:0"), ("👥 Клиенты бота", "nb:c:in:0")], [("📥 Скачать PDF (заявки + клиенты)", "nb:pdf")]] if u["id"] == self.owner else []) + self.news.admin_rows(ru)
+                + (self.market.admin_rows(ru) if self.market else []))
+        text += "\n" + self.news.status_line(ru) + (("\n" + self.market.status_line(ru)) if self.market else "") + (("\n" + self.content.status_line()) if self.content else "") + (("\n" + self.digest.status_line(ru)) if self.digest else "")
+        if ru:
+            for k, v in ST_RU:                             # абал саптары модулдарда кыргызча сакталат
+                text = text.replace(k, v)
         if mid:
             return self.edit(u["id"], mid, text, kb)
         return self.send(u["id"], text, kb)
+
+    # ---------- 🎨 Premium-значоктор ----------
+    def icon_list(self):
+        """Меню баскычтарынын эмодзилери (KG/RU'да бирдей) — тартиби менен, кайталанбай."""
+        out = []
+        for txt in [b for r in MENU["ru"] for b in r] + [ADMIN_BTN]:
+            e = UI.lead(txt)
+            if e and e not in [x[0] for x in out]:
+                out.append((e, txt))
+        return out
+
+    def icons_home(self, u, mid=None):
+        cur, items = self.db.kv("icons") or {}, self.icon_list()
+        text = ("🎨 <b>Значки на кнопках</b>\nНажмите кнопку, для которой хотите свой значок, и пришлите один значок Telegram Premium.\n"
+                "Работает, если у владельца бота (аккаунт в @BotFather) есть Premium.\n✓ — свой значок уже стоит.")
+        if self.db.kv("icons_bad"):
+            text += "\n\n⚠️ В прошлый раз Telegram не принял значки, сейчас стоят обычные. Пришлите значок ещё раз, и бот попробует снова."
+        bts = [(("✓ " if e in cur else "") + txt, "ico:" + e) for e, txt in items]
+        kb = ik([bts[i:i + 2] for i in range(0, len(bts), 2)] + ([[("↩️ Вернуть обычные", "ico:off")]] if cur else []) + [[("⬅️ ADMIN PANEL", "adm:home")]])
+        return self.edit(u["id"], mid, text, kb) if mid else self.send(u["id"], text, kb)
+
+    def icons_cb(self, u, data, msg):
+        uid, x = u["id"], data[4:]
+        if x == "off":
+            for k in ("icons", "icons_bad"):
+                self.db.kv_set(k, None)
+            return self.send(uid, "↩️ Стоят обычные значки.", self.menu_kb(u))
+        items = dict(self.icon_list())                    # баскычта номер эмес, эмодзинин өзү турат: меню өзгөрсө да жаңылбайт
+        if x in items:
+            self.db.upd(uid, step="ico:" + x)
+            return self.send(uid, "Пришлите один значок Premium для кнопки «%s»." % E(items[x]))
+        return self.icons_home(u, msg.get("message_id"))
+
+    def icons_step(self, u, m):
+        uid, x, items = u["id"], u["step"][4:], dict(self.icon_list())
+        self.db.upd(uid, step=None)
+        cid = UI.custom_emoji(m)
+        if not cid or x not in items:
+            return self.send(uid, "Это обычный эмодзи, а нужен значок из набора Telegram Premium. Откройте «🎨 Значки» и попробуйте ещё раз.", ik([[("🎨 Значки", "ico:home")]]))
+        self.db.kv_set("icons", dict(self.db.kv("icons") or {}, **{x: cid}))
+        self.db.kv_set("icons_bad", None)
+        self.send(uid, "🎨 Значок для «%s» сохранён. Посмотрите меню внизу 👇" % E(UI.plain(items[x])), self.menu_kb(u))
+        return None if self.db.kv("icons_bad") else self.icons_home(self.db.user(uid))
 
     def card(self, t):
         bal = (" · %.2f USDT" % t["balance"]) if t.get("balance") is not None else ""
@@ -1584,12 +1854,27 @@ class App:
         if data == "adm:sig":
             self.db.kv_set("signals_paused", None if self.db.kv("signals_paused") else True)
             return self.adm_home(u, mid)
+        if data == "adm:fut" and FUT is not None:
+            return self.send(aid, FUT.panel(self.db.kv("fut"), u.get("lang"), full=True, last=10), ik([[("⬅️ ADMIN PANEL", "adm:home")]]))
+        if data == "adm:chan":
+            return self.adm_channels(u)
+        if data == "adm:chtest":
+            self.db.kv_set("chtest:%d" % aid, S.now_ms())
+            return self.send(aid, "Тестовое сообщение увидят все подписчики канала. Отправить?" if u.get("lang") == "ru" else "Сынак билдирүүнү каналдагылардын баары көрөт. Жөнөтөлүбү?",
+                             ik([[("🧪 Да, отправить" if u.get("lang") == "ru" else "🧪 Ооба, жөнөтүү", "adm:chgo")], [("⬅️ ADMIN PANEL", "adm:home")]]))
+        if data == "adm:chgo":                             # бир «Ооба» — бир сынак: экинчи басуу каналга кайра жөнөтпөйт
+            with self.db.lock:
+                t0 = self.db.kv("chtest:%d" % aid)
+                self.db.kv_set("chtest:%d" % aid, None)
+            if not t0 or S.now_ms() - t0 > 10 * 60000:
+                return self.send(aid, "Тест уже отправлен или кнопка устарела. Откройте «📢 Каналы» заново." if u.get("lang") == "ru" else "Сынак жөнөтүлгөн же баскыч эскирген. «📢 Каналдар» бөлүмүн кайра ачыңыз.")
+            return self.adm_channels(u, test=True)
         if data == "adm:queue":
             rows = self.db.q("SELECT * FROM users WHERE status='pending' ORDER BY last_seen DESC LIMIT 15")
             if not rows:
                 return self.send(aid, "🧾 Заявка жок.")
             for t in rows:
-                self.send(aid, "🧾 " + self.card(t), ik([[("✅ Ачуу", "adm:ok:%d" % t["id"]), ("❌ Четке кагуу", "adm:no:%d" % t["id"])], [("💬 Жазуу", "adm:rep:%d" % t["id"])]]))
+                self.send(aid, "🧾 " + self.card(t), ik([[("✅ Ачуу", "adm:ok:%d:%s" % (t["id"], rev_tag(t))), ("❌ Четке кагуу", "adm:no:%d:%s" % (t["id"], rev_tag(t)))], [("💬 Жазуу", "adm:rep:%d" % t["id"])]]))
             return True
         if data == "adm:users":
             rows = self.db.q("SELECT * FROM users WHERE status IN ('active','wait_dep','suspended') AND broker<>'admin' ORDER BY last_seen DESC LIMIT 15")
@@ -1602,20 +1887,37 @@ class App:
             c = self.counts()
             new7 = (self.db.one("SELECT COUNT(*) n FROM users WHERE created>?", (S.now_ms() - 7 * DAY,)) or {}).get("n", 0)
             hist = self.engine.st["history"] if self.engine else []
-            st = S.stats_line(hist, "kg") or "сигнал статистикасы азырынча жок"
+            st = (S.stats_line(hist, "kg") or "") if BINARY else ""
+            fst = FUT.admin_stats(self.db.kv("fut"), u.get("lang")) if FUT is not None else ""
             bc = self.db.one("SELECT COUNT(*) n, SUM(sent) s FROM broadcasts WHERE status='done'") or {}
             src = self.db.q("SELECT COALESCE(src,'—') s, COUNT(*) n FROM users GROUP BY src ORDER BY n DESC LIMIT 5")
-            return self.send(aid, "📊 <b>Статистика</b>\nБаары: %d · акыркы 7 күндө жаңы: %d\n%s\n%s\nРассылкалар: %d (жеткен билдирүүлөр: %d)\nБулактар (/start ?): %s" % (
-                sum(c.values()), new7, " · ".join("%s %d" % (TX["kg"]["st"].get(k, k), v) for k, v in sorted(c.items())), E(st),
+            ru = u.get("lang") == "ru"
+            return self.send(aid, ("📊 <b>Статистика</b>\nВсего людей: %d · новых за 7 дней: %d\n%s\n%s\nРассылки: %d (доставлено сообщений: %d)\nОткуда пришли (/start ?): %s" if ru else
+                                   "📊 <b>Статистика</b>\nБаары: %d · акыркы 7 күндө жаңы: %d\n%s\n%s\nРассылкалар: %d (жеткен билдирүүлөр: %d)\nБулактар (/start ?): %s") % (
+                sum(c.values()), new7, " · ".join("%s %d" % (TX["ru" if ru else "kg"]["st"].get(k, k), v) for k, v in sorted(c.items())), "\n".join(x for x in (E(st), fst) if x) or ("статистики сигналов пока нет" if ru else "сигнал статистикасы азырынча жок"),
                 bc.get("n") or 0, bc.get("s") or 0, ", ".join("%s %d" % (E(r["s"]), r["n"]) for r in src)))
-        if parts[0] == "adm" and len(parts) == 3 and parts[2].lstrip("-").isdigit():
+        if parts[0] == "adm" and len(parts) in (3, 4) and parts[2].lstrip("-").isdigit():
             act, tid = parts[1], int(parts[2])
             t = self.db.user(tid)
             if not t:
                 return self.send(aid, "Колдонуучу табылган жок.")
+            if len(parts) == 4 and parts[3] != rev_tag(t):
+                return self.send(aid, "ℹ️ Бул заявка эскирген: адам ID'син алмаштырган.\n" + self.card(t), self.user_kb(t))
             if act == "ok":
-                self.activate(t, "админ")
+                if t["status"] == "active" and (not JN.ON or self.join.ok(tid)):
+                    return self.send(aid, "ℹ️ Доступ мурда ачылган: " + self.card(t))
+                if not JN.ON:
+                    self.activate(t, "админ")
+                else:                                     # админ ачса — сигналдар тобу да ачылат
+                    bx = JN.Join.norm(t.get("trader_id")) if t.get("broker") == "bingx" else None
+                    self.db.kv_set("ban:%d" % tid, None)
+                    got = self.join.claim(tid, bx, by=aid)
+                    if not got:
+                        return self.send(aid, "⚠️ Ачылган жок: BingX UID <code>%s</code> башка Telegram'га байланган." % E(bx or "—"))
+                    self.join.accept(tid, bx, got, by="админ")
                 return self.send(aid, "✅ Ачылды: " + self.card(self.db.user(tid)))
+            if act == "no" and t["status"] == "active":
+                return self.send(aid, "ℹ️ Бул адамга доступ мурда ачылган. Жабуу үчүн — «⛔ Токтотуу».\n" + self.card(t), self.user_kb(t))
             if act == "no":
                 self.db.upd(tid, status="rejected", step=None)
                 b = t.get("broker") if t.get("broker") in ("bingx", "binodex") else None
@@ -1624,6 +1926,7 @@ class App:
                 return self.send(aid, "❌ Четке кагылды: " + self.card(self.db.user(tid)))
             if act == "stop":
                 self.db.upd(tid, status="suspended")
+                self.db.kv_set("ban:%d" % tid, 1)         # админдин чечими: «🔄 Доступту кайтаруу» менен ачылбайт
                 self.kick(t)
                 return self.send(aid, "⛔ Токтотулду: " + self.card(self.db.user(tid)))
             if act == "chk":
@@ -1724,7 +2027,7 @@ class App:
         if act == "btn":
             pre = self.bc_presets()
             rows = [[(p[0], "bc:add:%d" % i)] for i, p in enumerate(pre)] + [[("✏️ Өз баскычым (текст | шилтеме)", "bc:custom")], [("⬅️ Артка", "bc:panel")]]
-            note = "" if self.refs.get("bingx") and self.refs.get("binodex") else "\n(Брокер шилтемелери config.js'те заглушка болгондуктан көрүнбөйт.)"
+            note = "" if self.refs.get("bingx") and (self.refs.get("binodex") or not BD_REF_ON) else "\n(Брокер шилтемелери config.js'те заглушка болгондуктан көрүнбөйт.)"
             return self.send(aid, "Кайсы баскычты кошобуз?" + note, ik(rows))
         if act == "add":
             pre = self.bc_presets()
@@ -1950,7 +2253,8 @@ class App:
         for u in self.db.q("SELECT * FROM users WHERE status='active' AND broker<>'admin'"):
             d = ago_days(u["last_seen"])
             if d >= ACCESS_DAYS:
-                self.db.upd(u["id"], status="suspended")
+                if not self.db.x("UPDATE users SET status='suspended' WHERE id=? AND status='active' AND last_seen IS ?", (u["id"], u["last_seen"])).rowcount:
+                    continue                              # ушул учурда адам ботко кирди
                 self.kick(u)
                 self.send(u["id"], T(u, "susp_now", days=ACCESS_DAYS))
             elif d >= WARN_DAYS and not u.get("warned"):
@@ -1965,9 +2269,24 @@ class App:
                     print("! BingX баланс: %s" % e)
                     break
                 if r:
-                    u2 = self.db.upd(u["id"], deposit=int(r["deposit"]), kyc=int(r["kyc"]), traded=int(r["traded"]), balance=r["balance"], check_t=S.now_ms())
-                    if u["status"] == "wait_dep" and r["deposit"] and r["balance"] >= self.min_bal:
-                        self.activate(u2, "BingX API (авто)")
+                    how = got = None
+                    with self.db.lock:                    # BingX жооп бергенче адам UID'син алмаштырса же админ токтотсо — жыйынтык жараксыз
+                        cur = self.db.user(u["id"]) or {}
+                        if any(cur.get(k) != u.get(k) for k in ("broker", "trader_id", "status")):
+                            continue
+                        u2 = self.db.upd(u["id"], deposit=int(r["deposit"]), kyc=int(r["kyc"]), traded=int(r["traded"]), balance=r["balance"], check_t=S.now_ms())
+                        if u["status"] == "wait_dep" and r["deposit"] and r["balance"] >= self.need_min(u) and not self.join.banned(u["id"]):
+                            bx = JN.Join.norm(u["trader_id"])
+                            if not (JN.ON and r["balance"] >= JN.MIN):
+                                how, u2 = "old", self.mark_active(u["id"])
+                            else:
+                                got = bx and self.join.claim(u["id"], bx, r)
+                                if not got:
+                                    self.db.upd(u["id"], status="new")
+                    if how == "old":
+                        self.activate(u2, "BingX API (авто)", marked=True)
+                    elif got:
+                        self.join.accept(u["id"], bx, got)
                 time.sleep(0.2)
 
     def loop_signals(self):
@@ -1988,17 +2307,28 @@ class App:
         st = (mcm.get("new_chat_member") or {}).get("status")
         low = title.lower()
         kind = channel_kind(title)
+        fr = mcm.get("from") or {}
         self.db.kv_set("chseen:%s" % cid, 1)
-        if st in ("administrator", "creator") and kind:
-            self.db.kv_set("ch:" + kind, cid)
+        if st in ("administrator", "creator") and cid in [self.db.kv("ch:" + k) for k in ("bingx", "binodex", "course", "join")]:
+            return True                                    # мурда туташкан — эч нерсе өзгөрбөйт
+        if st in ("administrator", "creator") and kind and (BINARY or kind != "binodex") and self.is_admin(fr.get("id")) and not self.db.kv("ch:" + kind):
+            self.db.kv_set("ch:" + kind, cid)              # автоматтык түрдө — админ өзү кошсо жана канал али жок болсо гана
+            self.db.kv_set("th:" + kind, None)
             self.notify_admins("📢 Канал туташты: <b>%s</b> → %s сигналдары. Бот админ ✓" % (E(title), "BingX" if kind == "bingx" else "BinoDex"))
-        elif st in ("left", "kicked", "member") and kind and self.db.kv("ch:" + kind) == cid:
-            self.db.kv_set("ch:" + kind, None)
-            self.notify_admins("⚠️ Бот <b>%s</b> каналынан чыгарылды же админ эмес — канал өчүрүлдү." % E(title))
+        elif st in ("left", "kicked", "member", "restricted"):    # аталышына карабай: курс жана сигналдар топтору да
+            lost = [k for k in ("bingx", "binodex", "course", "join") if self.db.kv("ch:" + k) == cid]
+            for k in lost:
+                self.db.kv_set("ch:" + k, None)
+            if lost:
+                self.notify_admins("⚠️ Бот <b>%s</b> тобунан/каналынан чыгарылды же админ эмес — байланыш өчүрүлдү (%s). Кайра админ кылып, /link жазыңыз." % (
+                    E(title), ", ".join({"bingx": "BingX фьючерс", "binodex": "BinoDex", "course": "🎓 курс", "join": "🚀 сигналдар"}[k] for k in lost)))
         elif st in ("administrator", "creator"):
             self.db.kv_set("chask:%s" % cid, 1)
-            self.notify_admins("📢 Бот <b>%s</b> каналында админ. Бул канал кайсы сигналдар үчүн? / Для каких сигналов этот канал?" % E(title),
-                               ik([[("📈 BingX (фьючерс)", "chset:bingx:%s" % cid), ("⚡ BinoDex", "chset:binodex:%s" % cid)], [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)]]))
+            self.notify_admins("📢 Бот <b>%s</b> каналында админ. Бул канал кайсы сигналдар үчүн? / Для каких сигналов этот канал?\n"
+                               "ID: <code>%s</code>%s%s\n⚠️ Сиздин канал болбосо, эч нерсе баспаңыз. / Если это не ваш канал, ничего не нажимайте."
+                               % (E(title), cid, (" · @" + E(ch["username"])) if ch.get("username") else "", (" · кошкон / добавил: " + self.user_link(fr)) if fr.get("id") else ""),
+                               ik([[("📈 BingX (фьючерс)", "chset:bingx:%s" % cid)] + ([("⚡ BinoDex", "chset:binodex:%s" % cid)] if BINARY else []),
+                                   [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)], [("🚀 Соода сигналдары", "chset:join:%s" % cid)]]))
         return True
 
     def on_join_request(self, rq):
@@ -2007,24 +2337,43 @@ class App:
         fr = rq.get("from") or {}
         uid = fr.get("id")
         kinds = [k for k in ("bingx", "binodex") if self.db.kv("ch:" + k) == cid]
-        if cid and uid and not kinds and self.db.kv("ch:course") == cid:      # курстун жабык тобу
-            u0 = self.db.user(uid) or {}
-            return self.course.on_join_request(cid, uid, u0.get("lang") or ("ru" if (fr.get("language_code") or "").startswith("ru") else "kg"))
-        if not cid or not uid or not kinds:
+        grp = JN.ON and self.join.group() == cid
+        crs = self.db.kv("ch:course") == cid
+        if not cid or not uid or not (kinds or grp or crs):
             return None
-        u = self.db.user(uid)
-        kind = (u or {}).get("broker") if (u or {}).get("broker") in kinds else kinds[0]
-        ok = bool(u) and (self.is_admin(uid) or (u["status"] == "active" and u.get("broker") in kinds))
+        u = self.db.user(uid) or {}
+        # Бир топко бир нече укук алып келиши мүмкүн (🚀, курс, эски VIP) — бирөө жетиштүү
+        by_join = grp and self.join.ok(uid)
+        ok = by_join or self.is_admin(uid) or (crs and bool(self.course.paid(uid))) or \
+            (bool(kinds) and u.get("status") == "active" and u.get("broker") in kinds and not self.join.banned(uid))
         if ok:
-            self.api("approveChatJoinRequest", {"chat_id": cid, "user_id": uid})
+            if not self.api("approveChatJoinRequest", {"chat_id": cid, "user_id": uid}):
+                self.notify_admins("⚠️ Топко өтүнүч кабыл алынган жок: %s. Кол менен кабыл алыңыз же боттун «пригласительные ссылки» укугун текшериңиз." % self.user_link(u or fr))
+                return False
+            if by_join:
+                self.join.entered(uid, cid)
+            # Кабыл алып жатканда админ токтотуп койсо — кайра чыгарабыз
+            if not self.is_admin(uid) and not (crs and self.course.paid(uid)):
+                u = self.db.user(uid) or {}
+                if not (self.join.ok(uid) if by_join else u.get("status") == "active" and not self.join.banned(uid)):
+                    if u:
+                        self.kick(u)
+                    return False
             return True
-        self.api("declineChatJoinRequest", {"chat_id": cid, "user_id": uid})
-        lang = (u or {}).get("lang") or ("ru" if (fr.get("language_code") or "").startswith("ru") else "kg")
-        b = "BingX" if kind == "bingx" else "BinoDex"
-        text = TX[lang]["join_need"].format(b=b)
-        kb = ik([[(TX[lang]["btn_open_bot"], "https://t.me/%s?start=join_%s" % (self.username or "", kind))]]) if self.username else None
-        self.api("sendMessage", {"chat_id": uid, "text": text, "parse_mode": "HTML", "reply_markup": kb} if kb else
-                 {"chat_id": uid, "text": text, "parse_mode": "HTML"}, chat=uid)
+        lang = u.get("lang") or ("ru" if (fr.get("language_code") or "").startswith("ru") else "kg")
+        kb = None
+        if grp or (kinds and JN.ON and not BINARY):
+            text = self.join.t({"lang": lang}, "need")
+        elif crs:
+            text = CR.TX.get(lang, CR.TX["kg"])["join_need"]
+        else:
+            kind = u.get("broker") if u.get("broker") in kinds else kinds[0]
+            text = TX[lang]["join_need"].format(b="BingX" if kind == "bingx" else "BinoDex")
+            kb = ik([[(TX[lang]["btn_open_bot"], "https://t.me/%s?start=join_%s" % (self.username, kind))]]) if self.username else None
+        pl = {"chat_id": rq.get("user_chat_id") or uid, "text": text, "parse_mode": "HTML"}   # user_chat_id: ботту баштабаган адамга да жетет
+        self.api("sendMessage", dict(pl, reply_markup=kb) if kb else pl)
+        if not self.api("declineChatJoinRequest", {"chat_id": cid, "user_id": uid}):
+            print("! өтүнүч четке кагылган жок: %s" % uid)
         return False
 
     def ask_channel(self, uid, ch, thread=None):
@@ -2041,25 +2390,33 @@ class App:
         suf = (":%s" % thread) if thread else ""
         where = (" (тема #%s)" % thread) if thread else ""
         return self.send(uid, "📢 <b>%s</b>%s — бот админ (%s).\nДля каких сигналов этот канал/тема?" % (E(title), where, rights),
-                         ik([[("📈 BingX (фьючерс)", "chset:bingx:%s%s" % (cid, suf)), ("⚡ BinoDex", "chset:binodex:%s%s" % (cid, suf))],
-                             [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)]]))
+                         ik([[("📈 BingX (фьючерс)", "chset:bingx:%s%s" % (cid, suf))] + ([("⚡ BinoDex", "chset:binodex:%s%s" % (cid, suf))] if BINARY else []),
+                             [("🎓 Курс (жабык топ)", "chset:course:%s" % cid)], [("🚀 Соода сигналдары", "chset:join:%s" % cid)]]))
 
-    def adm_channels(self, u):
-        lines = []
-        for kind, nm in (("bingx", "BingX (фьючерс)"), ("binodex", "BinoDex")):
+    def adm_channels(self, u, test=False):
+        """Каналдар. Сынак билдирүү каналдагы адамдарга көрүнөт — ошондуктан өзүнчө баскыч же /kanal менен гана."""
+        lines, ru = [], u.get("lang") == "ru"
+        for kind, nm in (("bingx", "BingX (фьючерс)"),) + ((("binodex", "BinoDex"),) if BINARY else ()):
             cid = self.db.kv("ch:" + kind)
             if not cid:
-                lines.append("❌ %s: канал туташкан жок" % nm)
+                lines.append(("❌ %s: канал не подключён" if ru else "❌ %s: канал туташкан жок") % nm)
                 continue
             th = self.db.kv("th:" + kind)
             pl = {"chat_id": cid, "text": "✅ AITRADING.KG: здесь будут сигналы %s. Тестовое сообщение." % nm}
             if th:
                 pl["message_thread_id"] = th
-            r = self.api("sendMessage", pl)
+            r = self.api("sendMessage", pl) if test else None
             info = self.api("getChat", {"chat_id": cid}) or {}
             nm2 = E(info.get("title") or str(cid)) + ((" · тема #%s" % th) if th else "")
+            if not test:
+                lines.append("%s %s: <b>%s</b>" % ("✅" if info else "⚠️", nm, nm2))
+                continue
             lines.append(("✅ %s: <b>%s</b> — тест отправлен" if r else "⚠️ %s: <b>%s</b> — не отправлено (проверьте права бота)") % (nm, nm2))
-        return self.send(u["id"], "📢 <b>Каналдар</b>\n" + "\n".join(lines))
+        jid = self.join.group() if JN.ON else None        # бул топко сынак билдирүү жөнөтпөйбүз
+        if JN.ON:
+            lines.append(("🚀 Группа сигналов: " if ru else "🚀 Соода сигналдары: ") + (("<b>%s</b>" % E((self.api("getChat", {"chat_id": jid}) or {}).get("title") or str(jid))) if jid else ("✗ не подключена" if ru else "✗ туташкан жок")))
+        kb = None if test else ik([[("🧪 Отправить тест в канал" if ru else "🧪 Каналга сынак жөнөтүү", "adm:chtest")], [("⬅️ ADMIN PANEL", "adm:home")]])
+        return self.send(u["id"], ("📢 <b>Каналы</b>\n" if ru else "📢 <b>Каналдар</b>\n") + "\n".join(lines), kb)
 
     def channel_for(self, u):
         b = u.get("broker")
@@ -2069,8 +2426,19 @@ class App:
         cid = self.channel_for(u)
         if not cid:
             return None
-        r = self.api("createChatInviteLink", {"chat_id": cid, "name": "u%d" % u["id"], "member_limit": 1, "expire_date": int(time.time()) + 86400})
-        return (r or {}).get("invite_link")
+        return self.personal_link(cid, "u%d" % u["id"], "chinv:%d" % u["id"])
+
+    def personal_link(self, cid, name, key):
+        """Шилтеме менен өтүнүч гана түшөт: кимге уруксат экенин on_join_request чечет, ошондуктан башка адамга берсе да кирбейт.
+        Түзүлгөн шилтеме сакталат: билдирүү жетпей калса, ошол эле шилтеме кайра берилет."""
+        now, old = int(time.time()), self.db.kv(key)
+        if isinstance(old, dict) and old.get("c") == cid and old.get("e", 0) - now > 1800:
+            return old["l"]
+        r = self.api("createChatInviteLink", {"chat_id": cid, "name": name, "creates_join_request": True, "expire_date": now + 86400})
+        link = (r or {}).get("invite_link")
+        if link:
+            self.db.kv_set(key, {"l": link, "c": cid, "e": now + 86400})
+        return link
 
     def send_invite(self, u):
         if u.get("status") != "active":
@@ -2081,19 +2449,25 @@ class App:
             return self.send(u["id"], T(u, "ch_none")) if u.get("broker") in ("bingx", "binodex") else None
         return self.send(u["id"], T(u, "ch_invite", b=b), ik([[(T(u, "btn_channel"), link)]]))
 
-    def kick(self, u):
-        cid = self.channel_for(u)
-        if cid:
-            self.api("banChatMember", {"chat_id": cid, "user_id": u["id"], "until_date": int(time.time()) + 60})
-            self.api("unbanChatMember", {"chat_id": cid, "user_id": u["id"], "only_if_banned": True})
+    def kick(self, u, rec=None):
+        uid, r = u["id"], rec or self.join.rec(u["id"])
+        cids = {self.channel_for(u), r.get("in")} - {None}      # топтон — бот өзү кабыл алганды гана чыгарат
+        if self.is_admin(uid):
+            return
+        for cid in cids:
+            if cid == self.db.kv("ch:course") and self.course.paid(uid):
+                continue                                  # курска төлөгөн — топто калат
+            self.api("banChatMember", {"chat_id": cid, "user_id": uid, "until_date": int(time.time()) + 60})
+            self.api("unbanChatMember", {"chat_id": cid, "user_id": uid, "only_if_banned": True})
 
     # ---------- BingX фьючерс сигналдары ----------
     def fut_publish(self, kind, tr, extra):
         lang = os.environ.get("TG_CH_LANG", "ru")                # каналдар — орусча (автордун өтүнүчү)
         chan = self.db.kv("ch:bingx")
-        targets = [chan] if chan else [a for a in self.admins]          # канал жок болсо — админге көрүү үчүн
-        th = self.db.kv("th:bingx") if chan else None
+        grp = self.join.group() if JN.ON and os.environ.get("TG_JOIN_POST", "1") != "0" else None   # 25.12: 50 $ менен киргендердин тобу
+        targets = [c for c in (chan, grp if grp != chan else None) if c] or [a for a in self.admins]   # экөө тең жок болсо — админге көрүү үчүн
         for chat in targets:
+            th = self.db.kv("th:bingx") if chat == chan else None
             if kind == "signal":
                 text = FUT.msg_signal(tr, lang)
                 mid = None
@@ -2114,8 +2488,7 @@ class App:
         desk = FUT.Desk(lambda: self.db.kv("fut"), lambda st: self.db.kv_set("fut", st), self.fut_publish)
         while True:
             try:
-                if not self.db.kv("signals_paused"):
-                    desk.tick()
+                desk.tick(new=not self.db.kv("signals_paused"))
             except Exception as e:  # noqa: BLE001
                 print("! futures: %s" % self.tg.redact(e))
                 self.report_err("futures", e)
@@ -2126,15 +2499,18 @@ class App:
 
     def link_lead(self, u, lid):
         lid = re.sub(r"[^0-9a-z-]", "", str(lid))[:20]
-        if not lid:
+        if not lid or lid.startswith("bot-"):              # боттун ички заявкалары шилтеме менен байланбайт
             return
-        ld = self.db.one("SELECT * FROM leads WHERE id=?", (lid,))
-        if ld:
+        with self.db.lock:                                # сайттан импорт (sync) ушул эле кулпуну колдонот
+            ld = self.db.one("SELECT * FROM leads WHERE id=?", (lid,))
+            if (ld["tg_id"] if ld else self.db.kv("lead_tg:" + lid)) not in (None, u["id"]):
+                return                                     # заявка башка адамга байланган
+            if not ld:
+                self.db.kv_set("lead_tg:" + lid, u["id"])  # заявка али келе элек — кийин байланат
+                return
             self.db.x("UPDATE leads SET tg_id=? WHERE id=?", (u["id"], lid))
             if not u.get("wa"):
                 self.db.upd(u["id"], wa=ld["wa"])
-        else:
-            self.db.kv_set("lead_tg:" + lid, u["id"])         # заявка али келе элек — кийин байланат
 
     def lead_note(self, lid, where, line):
         """Жаңы заявка — ээсине гана, номер маска менен."""
@@ -2263,15 +2639,16 @@ class App:
             wa = norm_wa(it.get("wa"))
             if not lid or not wa:
                 continue
-            tg = self.db.kv("lead_tg:" + lid)
-            self.db.x("INSERT OR IGNORE INTO leads(id,t,wa,name,broker,lang,page,country,src,tg_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (lid, int(it.get("t") or 0), wa, str(it.get("name") or "")[:60], str(it.get("broker") or ""), str(it.get("lang") or ""),
-                       str(it.get("page") or ""), str(it.get("country") or ""), "site", tg))
-            if tg:
-                self.db.kv_set("lead_tg:" + lid, None)
-                tu = self.db.user(tg)
-                if tu and not tu.get("wa"):
-                    self.db.upd(tg, wa=wa)
+            with self.db.lock:
+                tg = self.db.kv("lead_tg:" + lid)
+                self.db.x("INSERT OR IGNORE INTO leads(id,t,wa,name,broker,lang,page,country,src,tg_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                          (lid, int(it.get("t") or 0), wa, str(it.get("name") or "")[:60], str(it.get("broker") or ""), str(it.get("lang") or ""),
+                           str(it.get("page") or ""), str(it.get("country") or ""), "site", tg))
+                if tg:
+                    self.db.kv_set("lead_tg:" + lid, None)
+                    tu = self.db.user(tg)
+                    if tu and not tu.get("wa"):
+                        self.db.upd(tg, wa=wa)
             br = {"bingx": "BingX", "binodex": "BinoDex"}.get(it.get("broker"), "—")
             self.lead_note(lid, "сайт", "%s%s · %s · %s%s" % (
                 E(mask_wa(wa)), (" · " + E(it.get("name"))) if it.get("name") else "", br, E(it.get("page") or ""),
@@ -2284,12 +2661,12 @@ class App:
         uid, ru = u["id"], u.get("lang") == "ru"
         rows = []
         if stg in ("register", "rereg"):
-            rows.append([(T(u, "btn_ref", b="BinoDex"), self.refs.get("binodex")), (T(u, "btn_ref", b="BingX"), self.refs.get("bingx"))])
+            rows.append([(T(u, "btn_ref", b="BinoDex"), self.refs.get("binodex") if BD_REF_ON else None), (T(u, "btn_ref", b="BingX"), self.refs.get("bingx"))])
             rows.append([("📝 Регистрация" if ru else "📝 Катталуу", "menu:register")])
         elif stg == "try_free":
             rows.append([("⭐ Сигналы" if ru else "⭐ Сигналдар", "menu:signals")])
         elif stg == "deposit":
-            if u.get("broker") == "binodex" and oauth_ready():
+            if BINARY and u.get("broker") == "binodex" and oauth_ready():
                 rows.append([(T(u, "btn_oauth"), oauth_url(uid))])
             rows.append([("👤 Профиль", "menu:profile")])
         elif stg == "comeback":
@@ -2364,9 +2741,9 @@ class App:
             time.sleep(1800)
 
     def set_commands(self):
-        for lang, desc in (("kg", ["Баштоо", "⭐ Сигналдар", "📝 Брокерде катталуу", "📚 Окуу", "👤 Профиль", "🤖 Жардам", "🌍 Тил", "🤝 Өнөктөштүк (60%)"]),
-                           ("ru", ["Старт", "⭐ Сигналы", "📝 Регистрация у брокера", "📚 Обучение", "👤 Профиль", "🤖 Помощь", "🌍 Язык", "🤝 Партнёрка (60%)"])):
-            cmds = [{"command": c, "description": d} for c, d in zip(["start", "signals", "register", "learn", "profile", "help", "lang", "partner"], desc)]
+        for lang, desc in (("kg", ["Баштоо", "⭐ Сигналдар", "📝 Брокерде катталуу", "📚 Окуу", "👤 Профиль", "🤖 Жардам", "🌍 Тил", "🤝 Өнөктөштүк (60%)"] + ([JN.BTN["kg"]] if JN.ON else [])),
+                           ("ru", ["Старт", "⭐ Сигналы", "📝 Регистрация у брокера", "📚 Обучение", "👤 Профиль", "🤖 Помощь", "🌍 Язык", "🤝 Партнёрка (60%)"] + ([JN.BTN["ru"]] if JN.ON else []))):
+            cmds = [{"command": c, "description": d} for c, d in zip(["start", "signals", "register", "learn", "profile", "help", "lang", "partner", "join"], desc)]
             p = {"commands": cmds}
             if lang == "ru":
                 p["language_code"] = "ru"
@@ -2381,7 +2758,7 @@ class App:
         self.api("deleteWebhook", {"drop_pending_updates": False})
         self.set_commands()
         print("AITRADING.KG бот: @%s · админдер: %d · BingX API: %s · BinoDex: %s · сигналдар: %s · база: %s" % (
-            self.username, len(self.admins), "✓" if self.bingx.ok() else "жок", binodex_status(), "✓ BinoDex %s мүн + BingX фьючерс" % ",".join(map(str, self.exp)) if self.engine else "өчүк", DB_PATH))
+            self.username, len(self.admins), "✓" if self.bingx.ok() else "жок", binodex_status(), ("✓ BinoDex %s мүн + BingX фьючерс" % ",".join(map(str, self.exp)) if self.engine and BINARY else "✓ BingX фьючерс") if self.signals_on else "өчүк", DB_PATH))
         if not self.admins:
             print("! Админ жок: TELEGRAM_CHAT_ID же TELEGRAM_ADMIN_IDS'ке өзүңүздүн Telegram ID'ңизди коюңуз (Телеграм_бот_туташтыруу.bat).")
         if S.keep_awake(True):
@@ -2395,7 +2772,7 @@ class App:
         threading.Thread(target=self.partners.loop, daemon=True).start()
         if AG is not None and os.environ.get("TG_AGENT", "1") != "0":
             threading.Thread(target=self.loop_agent, daemon=True).start()
-        if FUT is not None and self.engine and os.environ.get("TG_FUTURES", "1") != "0":
+        if FUT is not None and self.signals_on and os.environ.get("TG_FUTURES", "1") != "0":
             threading.Thread(target=self.loop_futures, daemon=True).start()
         if self.news.enabled:
             threading.Thread(target=self.news.loop, daemon=True).start()

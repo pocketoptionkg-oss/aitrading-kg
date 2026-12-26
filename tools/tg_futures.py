@@ -462,6 +462,74 @@ def stats(hist, lang):
     return L["stats"].format(d=d, n=len(a), w=w, l=len(a) - w, pc=int(round(w / len(a) * 100)))
 
 
+STALE_MS = 15 * 60000
+PANEL = {
+    "kg": {"stale": "⚠️ Акыркы текшерүү {t} болгон. Баасын биржадан караңыз.", "head": "📈 <b>BingX фьючерс сигналдары</b>", "open": "Азыр ачык: <b>{n}</b>", "none": "Азыр ачык сигнал жок. Бот алсыз сигнал бербейт — ылайыктуу учурду күтөт.",
+           "last": "Акыркы жыйынтыктар:", "wait": "📊 Статистика жаңы башталды: жабылган сигнал азырынча жок.", "entry": "кирүү", "tp1": "TP1 алынды, стоп — кирүү баасында",
+           "note": "Мурунку жыйынтык келечекти кепилдебейт. Фьючерсте акчаны жоготуп алса болот.", "all": "Фьючерс ({d}): {n} · плюс {w} · минус {l}", "from": "{d} бери", "lastn": "акыркы", "any": "баары"},
+    "ru": {"stale": "⚠️ Последняя проверка была {t}. Цену смотрите на бирже.", "head": "📈 <b>Сигналы по фьючерсам BingX</b>", "open": "Сейчас открыто: <b>{n}</b>", "none": "Сейчас открытых сигналов нет. Слабых сигналов бот не даёт, ждёт подходящий момент.",
+           "last": "Последние результаты:", "wait": "📊 Статистика только началась: закрытых сигналов пока нет.", "entry": "вход", "tp1": "TP1 взят, стоп на цене входа",
+           "note": "Прошлые результаты не гарантируют будущих. На фьючерсах можно потерять деньги.", "all": "Закрыто ({d}): {n} · плюс {w} · минус {l}", "from": "с {d}", "lastn": "последние", "any": "всего"},
+}
+
+
+HIST_MAX = 200                                           # базада сакталган акыркы соодалар
+
+
+def _side(tr, L):
+    return ("🟢 " if tr["dir"] > 0 else "🔴 ") + L["long" if tr["dir"] > 0 else "short"].split(" (")[0]
+
+
+def live_stop(tr):
+    """Азыр иштеп турган стоп: TP1'ден кийин — кирүү баасы (Desk.follow ушуну менен текшерет)."""
+    return tr["entry"] if tr.get("state") == "tp1" else tr["sl"]
+
+
+def closed(st):
+    """Статистикага кирген жабык соодалар: stats() менен бир эле эсеп."""
+    t_from, _ = _stats_from()
+    return [h for h in (st or {}).get("hist") or [] if h.get("res") in (0, 1) and h.get("t0", 0) >= t_from]
+
+
+def panel(st, lang, full=True, last=5):
+    """⭐ Сигналдар бөлүмү: ачык соодалар (доступ барларга гана), акыркы жыйынтыктар (плюс да, минус да) жана чыныгы статистика."""
+    lang = lang if lang in TX else "kg"
+    L, P, e = TX[lang], PANEL[lang], S.html.escape
+    st = st or {}
+    lines = [P["head"]]
+    if full:
+        op = st.get("open") or []
+        lines += ["", P["open"].format(n=len(op)) if op else P["none"]]
+        for tr in op[-3:]:
+            lines.append("%s <b>%s</b> · %s %s\n   🛑 %s · ✅ %s · 🏆 %s%s" % (
+                _side(tr, L), e(label(tr["sym"])), P["entry"], money(tr["entry"]), money(live_stop(tr)), money(tr["tp1"]), money(tr["tp2"]),
+                "\n   🎯 " + P["tp1"] if tr.get("state") == "tp1" else ""))
+        seen = min([tr.get("chk") or tr.get("t0") or 0 for tr in op] or [0])
+        if op and time.time() * 1000 - seen > STALE_MS:      # байкоо токтоп калса эски маалыматты «азыр» деп көрсөтпөйбүз
+            lines.append(P["stale"].format(t=S.datetime.fromtimestamp(seen / 1000, S.BISHKEK).strftime("%d.%m %H:%M")))
+    a = closed(st)
+    if a:
+        lines += ["", P["last"]]
+        for h in reversed(a[-last:]):
+            ch = (h["exit"] - h["entry"]) / h["entry"] * 100 * (1 if h["dir"] > 0 else -1)
+            # TP1 алынып, калганы кирүү баасында жабылса — «+0.00%» эмес, «TP1»
+            lines.append("%s %s · %s · %s" % ("✅" if h["res"] == 1 else "❌", e(label(h["sym"])), L["long" if h["dir"] > 0 else "short"].split(" (")[0],
+                                              "TP1" if h.get("state") == "be" or ("state" not in h and h["res"] == 1 and h["exit"] == h["entry"]) else "%+.2f%%" % ch))
+    s = stats(st.get("hist") or [], lang)
+    lines += ["", ("📊 <b>%s</b>" % e(s)) if s else P["wait"], "", "<i>%s</i>" % P["note"]]
+    return "\n".join(lines)
+
+
+def admin_stats(st, lang):
+    """ADMIN PANEL үчүн кыска сап: ачык + бардык мезгил."""
+    lang = lang if lang in TX else "kg"
+    a, d, P = closed(st), _stats_from()[1], PANEL[lang]
+    w = sum(1 for h in a if h["res"] == 1)
+    per = P["lastn"] if len((st or {}).get("hist") or []) >= HIST_MAX else P["from"].format(d=d) if d else P["any"]   # эскиси өчкөндөн кийин «баары» дебейбиз
+    return "📈 " + P["open"].format(n=len((st or {}).get("open") or [])) + "\n📊 " + (
+        P["all"].format(d=per, n=len(a), w=w, l=len(a) - w) + (" · %d%%" % int(round(w / len(a) * 100)) if len(a) >= 10 else "") if a else P["wait"][2:])
+
+
 def msg_update(tr, kind, price, hist, lang):
     L, e = TX.get(lang, TX["kg"]), S.html.escape
     up = tr["dir"] > 0
@@ -487,9 +555,12 @@ class Desk:
         for k, v in (("open", []), ("hist", []), ("last_scan", {}), ("day", {})):
             self.st.setdefault(k, v)
 
-    def tick(self):
+    def tick(self, new=True):
+        """new=False (сигналдар тыныгууда): жаңы сигнал жок, бирок ачык соодалар аягына чейин байкалат — минустар да статистикага түшсүн."""
         now = time.time()
         self.follow(now)
+        if not new:
+            return
         today = time.strftime("%Y-%m-%d", time.gmtime(now + 6 * 3600))
         cnt = self.st["day"].setdefault(today, {})
         for k in list(self.st["day"]):
@@ -524,7 +595,8 @@ class Desk:
         changed = False
         for tr in list(self.st["open"]):
             try:
-                cs = klines(tr["sym"], "1m", 300)
+                gone = (now * 1000 - tr.get("chk", tr["t0"])) / 60000          # бот өчүп турган убакытты да толук текшеребиз
+                cs = klines(tr["sym"], "1m", int(max(300, min(6000, gone + 10))))
             except Exception:  # noqa: BLE001
                 continue
             since = tr.get("chk", tr["t0"]) // 1000
@@ -533,7 +605,7 @@ class Desk:
             done = None
             for c in new:
                 hi, lo = c["high"], c["low"]
-                stop = tr["entry"] if tr["state"] == "tp1" else tr["sl"]
+                stop = live_stop(tr)
                 hit_sl = lo <= stop if up else hi >= stop
                 hit_tp1 = hi >= tr["tp1"] if up else lo <= tr["tp1"]
                 hit_tp2 = hi >= tr["tp2"] if up else lo <= tr["tp2"]
@@ -557,7 +629,7 @@ class Desk:
                 tr["res"] = 0 if kind in ("sl", "exp_l") else 1           # «be» — TP1 алынгандан кийин: пайда бар
                 tr["exit"], tr["state"], tr["tClose"] = px, kind, int(now * 1000)
                 self.st["open"].remove(tr)
-                self.st["hist"] = (self.st["hist"] + [{k: tr[k] for k in ("id", "sym", "hz", "dir", "entry", "exit", "res", "t0", "tClose")}])[-200:]
+                self.st["hist"] = (self.st["hist"] + [{k: tr[k] for k in ("id", "sym", "hz", "dir", "entry", "exit", "res", "t0", "tClose", "state")}])[-HIST_MAX:]
                 self.publish("update", tr, {"kind": kind, "price": px, "hist": self.st["hist"]})
             changed = True
         if changed:
