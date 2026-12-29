@@ -566,6 +566,11 @@ try:
     import tg_futures as FUT  # noqa: E402  — BingX фьючерс сигналдары
 except Exception:  # noqa: BLE001
     FUT = None
+try:
+    import tg_group as GRP  # noqa: E402  — 29.12: сигнал тобунун посттору (рынок бүгүн, күндүн жыйынтыгы, жума/ай статистикасы)
+except Exception as _e:  # noqa: BLE001
+    print("! tg_group: %s" % _e)
+    GRP = None
 
 
 def _multipart(fields, files):
@@ -889,6 +894,7 @@ class App:
         self.partners = PT.Partners(self)
         self.course = CR.Course(self)
         self.join = JN.Join(self)
+        self.group_desk = GRP.GroupDesk(self, JN.ON) if (GRP is not None and os.environ.get("TG_GROUP_POSTS", "1") != "0") else None   # 29.12: топтун посттору
         if JN.ON and not self.db.kv("join_since"):
             self.db.kv_set("join_since", S.now_ms())      # буга чейин доступ алгандарга эски чек калат
 
@@ -1204,6 +1210,16 @@ class App:
             return self.send(uid, COACH.plan_text(items, _t.time()) if items else "Не удалось прочитать канал YouTube, попробуйте позже.")
         if cmd in ("/hours", "/saat") and self.is_admin(uid):
             return self.hours_msg(uid)
+        if cmd in ("/grp", "/gruppa") and self.is_admin(uid) and self.group_desk is not None:   # 29.12: топтун посттору — үлгү / on / off
+            arg = (text.split(maxsplit=1)[1:] or [""])[0].strip().lower()
+            if arg in ("off", "pause", "stop"):
+                self.db.kv_set("grp_paused", True)
+                return self.send(uid, "⏸ Посты группы сигналов на паузе. Включить: /grp on")
+            if arg in ("on", "start"):
+                self.db.kv_set("grp_paused", None)
+                return self.send(uid, "▶️ Посты группы сигналов включены. " + E(self.group_desk.status_line()))
+            threading.Thread(target=self.group_desk.preview, args=(uid,), daemon=True).start()
+            return self.send(uid, "👥 Образцы постов группы готовятся (~1 мин)… Пауза: /grp off")
         if cmd in ("/kontent", "/content") and self.is_admin(uid) and self.content:
             threading.Thread(target=self.content.preview, args=(uid,), daemon=True).start()
             return self.send(uid, "🗞 Үлгүлөр даярдалып жатат (~1 мүн)…")
@@ -2493,7 +2509,7 @@ class App:
                 if CARDS is not None and extra.get("cs"):
                     try:
                         img = CARDS.card_futures(tr, extra["cs"], lang, FUT.label(tr["sym"]))
-                        if len(text) <= 1024:
+                        if len(html.unescape(re.sub(r"<[^>]+>", "", text))) <= 1024:   # Telegram санайт көрүнгөн текстти (тегсиз)
                             fid = self.photo(chat, img, text, thread=th)
                             mid = fid and True
                     except Exception as e:  # noqa: BLE001
@@ -2505,6 +2521,8 @@ class App:
         if failed and not set(failed) <= set(self.admins):     # топ кабыл алган жок — сигнал жоголбосун, админ билсин (Codex 26.12)
             self.notify_admins("⚠️ Фьючерс %s (%s) не дошёл в группу/канал %s. Проверьте, что бот админ в группе сигналов (/kanal)." % (
                 "сигнал" if kind == "signal" else "итог", E(str(tr.get("sym") or "?")), ", ".join(map(str, failed))))
+        # 29.12 (Codex): сигнал топко/каналга жеткендe гана эсептелет; жеткен жок же топ жок (админге гана) — False, соода ачылбайт
+        return any(c not in self.admins and c not in failed for c in targets)
 
     def loop_futures(self):
         desk = FUT.Desk(lambda: self.db.kv("fut"), lambda st: self.db.kv_set("fut", st), self.fut_publish)
@@ -2796,6 +2814,9 @@ class App:
             threading.Thread(target=self.loop_agent, daemon=True).start()
         if FUT is not None and self.signals_on and os.environ.get("TG_FUTURES", "1") != "0":
             threading.Thread(target=self.loop_futures, daemon=True).start()
+            if self.group_desk is not None:
+                threading.Thread(target=self.group_desk.loop, daemon=True, name="group").start()
+                print(self.group_desk.status_line())
         if self.news.enabled:
             threading.Thread(target=self.news.loop, daemon=True).start()
             if self.market:

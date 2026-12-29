@@ -280,10 +280,12 @@ def card_signal(sg, cs, lang="kg"):
 FUT = {
     "kg": {"long": "ЛОНГ", "short": "ШОРТ", "h_short": "ФЬЮЧЕРС · КЫСКА", "h_mid": "ФЬЮЧЕРС · ОРТО", "zone": "Кирүү", "sl": "Стоп",
            "tp1": "TP1", "tp2": "TP2", "rr": "Тобокелдик/пайда", "tf_short": "15 мүн · {h} саатка чейин", "tf_mid": "4 саат · 4 күнгө чейин",
-           "foot": "Плечо 1–3x · 1–2% депозит"},
+           "foot": "Плечо 1–3x · 1–2% депозит", "h_bo": "ФЬЮЧЕРС · ПРОБОЙ", "tf_bo": "1 саат · {h} саатка чейин",
+           "foot_bo": "Тобокелдик 1% · TP1'де 50% жабуу", "lvl": "Деңгээл {lv} · ADX {x}"},
     "ru": {"long": "ЛОНГ", "short": "ШОРТ", "h_short": "ФЬЮЧЕРС · КРАТКОСРОК", "h_mid": "ФЬЮЧЕРС · СРЕДНЕСРОК", "zone": "Вход", "sl": "Стоп",
            "tp1": "TP1", "tp2": "TP2", "rr": "Риск/прибыль", "tf_short": "15 мин · до {h} часов", "tf_mid": "4 часа · до 4 дней",
-           "foot": "Плечо 1–3x · 1–2% депозита"},
+           "foot": "Плечо 1–3x · 1–2% депозита", "h_bo": "ФЬЮЧЕРС · ПРОБОЙ", "tf_bo": "1 час · до {h} часов",
+           "foot_bo": "Риск 1% · на TP1 закрыть 50%", "lvl": "Уровень {lv} · ADX {x}"},
 }
 
 
@@ -311,8 +313,13 @@ def card_futures(tr, cs, lang="kg", label=None):
     d.rounded_rectangle(S(x, 270, x + pw, 326), radius=28 * K, fill=mix(C["bg"], col, 0.22), outline=col, width=2 * K)
     tri(d, x + 34, 298, 13, up, col)
     d.text(S(x + 60, 298), lab, font=font(30, True), fill=col, anchor="lm")
-    p = tr["p"] if up else 1 - tr["p"]
-    d.text(S(x + pw + 22, 284), pct(p), font=font(40, True), fill=col)
+    bo = tr.get("rule") == "breakout"
+    if bo:                                   # 29.12: пробойдо «ыктымалдык» жок — сигналдын номери
+        if tr.get("n"):
+            d.text(S(x + pw + 22, 284), "#%d" % tr["n"], font=font(40, True), fill=col)
+    else:
+        p = tr["p"] if up else 1 - tr["p"]
+        d.text(S(x + pw + 22, 284), pct(p), font=font(40, True), fill=col)
     rows = [(F["zone"], "%s – %s" % (money(tr["zone"][0], False), money(tr["zone"][1], False)), C["yellow"]),
             (F["sl"], money(tr["sl"], False), C["red"]), (F["tp1"], money(tr["tp1"], False), C["mint"]), (F["tp2"], money(tr["tp2"], False), C["mint"]),
             (F["rr"], "1 : %g  /  1 : %g" % tuple(tr.get("rr") or (1, 2)), C["text"])]
@@ -322,10 +329,13 @@ def card_futures(tr, cs, lang="kg", label=None):
         d.text(S(r, y), v, font=fit(d, v, 22, r - x - 110, True, 14), fill=vc, anchor="ra")
         d.line(S(x, y + 34, r, y + 34), fill=C["line"], width=1 * K)
         y += 46
-    m = L["model"].format(a=pct(tr["acc"]), b=pct(tr["bl"]))
+    if bo:
+        m = F["lvl"].format(lv=money(tr.get("level") or tr["entry"], False), x=int(round(tr.get("adx") or 0)))
+    else:
+        m = L["model"].format(a=pct(tr["acc"]), b=pct(tr["bl"]))
     d.text(S(x, y + 6), m, font=fit(d, m, 17, r - x, False, 12), fill=C["dim"])
     d.line(S(48, H - 64, W - 48, H - 64), fill=C["line"], width=2 * K)
-    d.text(S(48, H - 42), F["foot"], font=font(19), fill=C["muted"], anchor="lm")
+    d.text(S(48, H - 42), F["foot_bo" if bo else "foot"], font=font(19), fill=C["muted"], anchor="lm")
     d.text(S(W - 48, H - 42), "aitrading.kg", font=font(22, True), fill=C["yellow"], anchor="rm")
     return png(img)
 
